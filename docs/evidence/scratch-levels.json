@@ -1,0 +1,669 @@
+{
+  "seed": 42,
+  "policy": "greedy",
+  "rule": "gd-single-A",
+  "target_samples": 2400000,
+  "DMC": {
+    "model": "DMC-SCRATCH-001",
+    "git": "90e6e6ca9f04881051966be138fc68339a884a2a",
+    "games": 28224,
+    "samples": 2416715,
+    "rounds": 123,
+    "by_level": {
+      "games": [
+        2172,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171,
+        2171
+      ],
+      "samples": [
+        185090,
+        188506,
+        188536,
+        186148,
+        188860,
+        184460,
+        184640,
+        187818,
+        187314,
+        184554,
+        183305,
+        184500,
+        182984
+      ]
+    },
+    "seconds": {
+      "rollout_s": 713.994,
+      "inference_s": 438.966,
+      "update_s": 108.322,
+      "total_s": 823.614
+    },
+    "illegal": 0,
+    "vs_rule": {
+      "a": "experiments/DMC-SCRATCH-001/actor.pt",
+      "b": "rule",
+      "seed": 1000000000,
+      "games": 416,
+      "wins": 272,
+      "win_rate": 0.6538461538461539,
+      "win_ci95": [
+        0.6129807692307693,
+        0.6923076923076923
+      ],
+      "reward": 0.31169871794871795,
+      "doubles": 139,
+      "opponent_doubles": 27,
+      "by_level_wins": [
+        18,
+        18,
+        19,
+        24,
+        23,
+        18,
+        25,
+        22,
+        22,
+        21,
+        19,
+        19,
+        24
+      ]
+    },
+    "vs_prior_all": {
+      "a": "experiments/DMC-SCRATCH-001/actor.pt",
+      "b": "experiments/DMC-ALL-001/actor.pt",
+      "seed": 1003200000,
+      "games": 1664,
+      "wins": 926,
+      "win_rate": 0.5564903846153846,
+      "win_ci95": [
+        0.5348407451923077,
+        0.5787259615384616
+      ],
+      "reward": 0.057491987179487176,
+      "doubles": 347,
+      "opponent_doubles": 306,
+      "by_level_wins": [
+        61,
+        72,
+        74,
+        66,
+        71,
+        71,
+        76,
+        77,
+        72,
+        83,
+        74,
+        71,
+        58
+      ]
+    },
+    "vs_prior_two": {
+      "a": "experiments/DMC-SCRATCH-001/actor.pt",
+      "b": "experiments/DMC-001/actor.pt",
+      "seed": 1003300000,
+      "games": 512,
+      "wins": 189,
+      "win_rate": 0.369140625,
+      "win_ci95": [
+        0.330078125,
+        0.408203125
+      ],
+      "reward": -0.28450520833333337,
+      "doubles": 34,
+      "opponent_doubles": 159,
+      "by_level_wins": [
+        189
+      ]
+    }
+  },
+  "MAPPO": {
+    "model": "MAPPO-SCRATCH-001",
+    "git": "90e6e6ca9f04881051966be138fc68339a884a2a",
+    "games": 27648,
+    "samples": 2412530,
+    "rounds": 121,
+    "by_level": {
+      "games": [
+        2127,
+        2127,
+        2127,
+        2127,
+        2127,
+        2127,
+        2127,
+        2127,
+        2127,
+        2127,
+        2126,
+        2126,
+        2126
+      ],
+      "samples": [
+        186083,
+        188875,
+        189568,
+        186242,
+        189275,
+        181889,
+        185782,
+        187672,
+        185998,
+        181509,
+        184807,
+        180791,
+        184039
+      ]
+    },
+    "seconds": {
+      "rollout_s": 1736.121,
+      "inference_s": 1524.996,
+      "update_s": 1590.289,
+      "total_s": 3328.902
+    },
+    "illegal": 0,
+    "vs_rule": {
+      "a": "experiments/MAPPO-SCRATCH-001/actor.pt",
+      "b": "rule",
+      "seed": 1000000000,
+      "games": 416,
+      "wins": 316,
+      "win_rate": 0.7596153846153846,
+      "win_ci95": [
+        0.71875,
+        0.7956730769230769
+      ],
+      "reward": 0.5032051282051282,
+      "doubles": 200,
+      "opponent_doubles": 24,
+      "by_level_wins": [
+        22,
+        25,
+        25,
+        23,
+        27,
+        24,
+        24,
+        26,
+        24,
+        26,
+        23,
+        22,
+        25
+      ]
+    },
+    "vs_prior_all": {
+      "a": "experiments/MAPPO-SCRATCH-001/actor.pt",
+      "b": "experiments/MAPPO-ALL-001/actor.pt",
+      "seed": 1003200000,
+      "games": 1664,
+      "wins": 1061,
+      "win_rate": 0.6376201923076923,
+      "win_ci95": [
+        0.6159705528846153,
+        0.6604567307692307
+      ],
+      "reward": 0.32552083333333337,
+      "doubles": 678,
+      "opponent_doubles": 163,
+      "by_level_wins": [
+        45,
+        88,
+        82,
+        85,
+        82,
+        90,
+        85,
+        92,
+        83,
+        76,
+        83,
+        84,
+        86
+      ]
+    },
+    "vs_prior_two": {
+      "a": "experiments/MAPPO-SCRATCH-001/actor.pt",
+      "b": "experiments/SCALE-001/actor.pt",
+      "seed": 1003300000,
+      "games": 512,
+      "wins": 208,
+      "win_rate": 0.40625,
+      "win_ci95": [
+        0.369140625,
+        0.4453125
+      ],
+      "reward": -0.16536458333333331,
+      "doubles": 77,
+      "opponent_doubles": 145,
+      "by_level_wins": [
+        208
+      ]
+    }
+  },
+  "interim_vs_rule": [
+    {
+      "version": 14,
+      "samples": 305521,
+      "wins": 225,
+      "games": 416
+    },
+    {
+      "version": 30,
+      "samples": 604705,
+      "wins": 266,
+      "games": 416
+    },
+    {
+      "version": 62,
+      "samples": 1200764,
+      "wins": 307,
+      "games": 416
+    },
+    {
+      "version": 91,
+      "samples": 1805980,
+      "wins": 304,
+      "games": 416
+    }
+  ],
+  "fixed_finishes": [
+    {
+      "actor": "experiments/MAPPO-ALL-001/actor.pt",
+      "opportunities": 1689,
+      "finished": 1422,
+      "suit_controls": 234,
+      "original": 0.7565232024927487,
+      "swapped": 0.962860375340296
+    },
+    {
+      "actor": "experiments/MAPPO-SCRATCH-001/actor.pt",
+      "opportunities": 1689,
+      "finished": 1648,
+      "suit_controls": 234,
+      "original": 0.9912289416732237,
+      "swapped": 0.9913719905242867
+    },
+    {
+      "actor": "experiments/DMC-ALL-001/actor.pt",
+      "opportunities": 1689,
+      "finished": 1651
+    },
+    {
+      "actor": "experiments/DMC-SCRATCH-001/actor.pt",
+      "opportunities": 1689,
+      "finished": 1658
+    }
+  ],
+  "cases": {
+    "experiments/MAPPO-ALL-001/actor.pt": {
+      "10881/45": {
+        "finish": 5.030459533372778e-07,
+        "chosen": [
+          "AC",
+          "AS"
+        ]
+      },
+      "5/80": {
+        "finish": 6.025358288752614e-06,
+        "chosen": [
+          "2C",
+          "2D"
+        ]
+      },
+      "73/88": {
+        "finish": 3.8741130993003026e-05,
+        "chosen": [
+          "2D"
+        ]
+      },
+      "73/88swap": {
+        "finish": 0.9587352275848389,
+        "chosen": [
+          "2D",
+          "2S"
+        ]
+      }
+    },
+    "experiments/MAPPO-SCRATCH-001/eval-v14.pt": {
+      "10881/45": {
+        "finish": 0.5226079225540161,
+        "chosen": [
+          "2C",
+          "2D",
+          "AC",
+          "AH",
+          "AS"
+        ]
+      },
+      "5/80": {
+        "finish": 0.8608951568603516,
+        "chosen": [
+          "2C",
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88": {
+        "finish": 0.926657497882843,
+        "chosen": [
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88swap": {
+        "finish": 0.9110562801361084,
+        "chosen": [
+          "2D",
+          "2S"
+        ]
+      }
+    },
+    "experiments/MAPPO-SCRATCH-001/eval-v30.pt": {
+      "10881/45": {
+        "finish": 0.06215212494134903,
+        "chosen": [
+          "2C",
+          "2D"
+        ]
+      },
+      "5/80": {
+        "finish": 0.9969273209571838,
+        "chosen": [
+          "2C",
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88": {
+        "finish": 0.9947368502616882,
+        "chosen": [
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88swap": {
+        "finish": 0.9900996088981628,
+        "chosen": [
+          "2D",
+          "2S"
+        ]
+      }
+    },
+    "experiments/MAPPO-SCRATCH-001/eval-v62.pt": {
+      "10881/45": {
+        "finish": 0.0018418490653857589,
+        "chosen": [
+          "2C",
+          "2D"
+        ]
+      },
+      "5/80": {
+        "finish": 0.9999985694885254,
+        "chosen": [
+          "2C",
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88": {
+        "finish": 0.999962329864502,
+        "chosen": [
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88swap": {
+        "finish": 0.9998328685760498,
+        "chosen": [
+          "2D",
+          "2S"
+        ]
+      }
+    },
+    "experiments/MAPPO-SCRATCH-001/eval-v91.pt": {
+      "10881/45": {
+        "finish": 0.0013432747218757868,
+        "chosen": [
+          "2C",
+          "2D"
+        ]
+      },
+      "5/80": {
+        "finish": 0.999997615814209,
+        "chosen": [
+          "2C",
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88": {
+        "finish": 0.9998993873596191,
+        "chosen": [
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88swap": {
+        "finish": 0.9999651908874512,
+        "chosen": [
+          "2D",
+          "2S"
+        ]
+      }
+    },
+    "experiments/MAPPO-SCRATCH-001/actor.pt": {
+      "10881/45": {
+        "finish": 0.0010134294861927629,
+        "chosen": [
+          "2C",
+          "2D"
+        ]
+      },
+      "5/80": {
+        "finish": 1.0,
+        "chosen": [
+          "2C",
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88": {
+        "finish": 0.9999998807907104,
+        "chosen": [
+          "2D",
+          "2H"
+        ]
+      },
+      "73/88swap": {
+        "finish": 0.9999997615814209,
+        "chosen": [
+          "2D",
+          "2S"
+        ]
+      }
+    }
+  },
+  "dmc_case_10881": [
+    {
+      "cards": [
+        "2C",
+        "2D"
+      ],
+      "q": 0.5568571090698242
+    },
+    {
+      "cards": [
+        "2C",
+        "2D",
+        "AC",
+        "AH",
+        "AS"
+      ],
+      "q": 0.45311734080314636
+    }
+  ],
+  "DUEL-SCRATCH-001": {
+    "a": "experiments/DMC-SCRATCH-001/actor.pt",
+    "b": "experiments/MAPPO-SCRATCH-001/actor.pt",
+    "seed": 1003100000,
+    "games": 1664,
+    "wins": 678,
+    "win_rate": 0.4074519230769231,
+    "win_ci95": [
+      0.3864032451923077,
+      0.4296875
+    ],
+    "reward": -0.19891826923076922,
+    "doubles": 199,
+    "opponent_doubles": 489,
+    "by_level_wins": [
+      56,
+      55,
+      59,
+      50,
+      53,
+      57,
+      54,
+      45,
+      52,
+      44,
+      55,
+      48,
+      50
+    ]
+  },
+  "MAPPO14-RULE-001": {
+    "a": "experiments/MAPPO-SCRATCH-001/eval-v14.pt",
+    "b": "rule",
+    "seed": 1003400000,
+    "games": 1664,
+    "wins": 905,
+    "win_rate": 0.5438701923076923,
+    "win_ci95": [
+      0.5210186298076923,
+      0.5667217548076922
+    ],
+    "reward": 0.17487980769230768,
+    "doubles": 520,
+    "opponent_doubles": 229,
+    "by_level_wins": [
+      80,
+      56,
+      64,
+      69,
+      67,
+      76,
+      62,
+      70,
+      68,
+      71,
+      56,
+      81,
+      85
+    ]
+  },
+  "MAPPO121-RULE-001": {
+    "a": "experiments/MAPPO-SCRATCH-001/actor.pt",
+    "b": "rule",
+    "seed": 1003400000,
+    "games": 1664,
+    "wins": 1217,
+    "win_rate": 0.7313701923076923,
+    "win_ci95": [
+      0.7103365384615384,
+      0.7518028846153846
+    ],
+    "reward": 0.47375801282051283,
+    "doubles": 774,
+    "opponent_doubles": 88,
+    "by_level_wins": [
+      86,
+      92,
+      94,
+      104,
+      89,
+      90,
+      89,
+      92,
+      98,
+      99,
+      95,
+      93,
+      96
+    ]
+  },
+  "DMC123-RULE-001": {
+    "a": "experiments/DMC-SCRATCH-001/actor.pt",
+    "b": "rule",
+    "seed": 1003400000,
+    "games": 1664,
+    "wins": 1126,
+    "win_rate": 0.6766826923076923,
+    "win_ci95": [
+      0.65625,
+      0.6977313701923076
+    ],
+    "reward": 0.3477564102564103,
+    "doubles": 599,
+    "opponent_doubles": 132,
+    "by_level_wins": [
+      79,
+      89,
+      92,
+      92,
+      91,
+      80,
+      87,
+      89,
+      86,
+      78,
+      94,
+      85,
+      84
+    ]
+  },
+  "audit": {
+    "games": 1664,
+    "seed": 1003100000,
+    "checked_models": true,
+    "teams": {
+      "DMC": {
+        "turns": 75955,
+        "can_finish": 1798,
+        "missed": 32,
+        "missed_first": 19,
+        "missed_double": 8,
+        "wins": 678,
+        "doubles": 199,
+        "without_2H_can_finish": 1657,
+        "without_2H_missed": 27,
+        "with_2H_can_finish": 8,
+        "with_2H_missed": 0
+      },
+      "MAPPO": {
+        "turns": 75291,
+        "can_finish": 2657,
+        "missed": 119,
+        "without_2H_can_finish": 2445,
+        "without_2H_missed": 111,
+        "missed_first": 74,
+        "wins": 986,
+        "doubles": 489,
+        "missed_double": 15,
+        "with_2H_can_finish": 6,
+        "with_2H_missed": 0
+      }
+    }
+  }
+}

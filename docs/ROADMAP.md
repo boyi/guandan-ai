@@ -89,6 +89,36 @@ python -m scripts.audit_duel experiments/CHECK-ALL-001 --actors experiments/MAPP
 python -m scripts.audit_duel experiments/CHECK-TWO-001 --actors experiments/MAPPO-ALL-001/actor.pt experiments/DMC-ALL-001/actor.pt
 ```
 
+## 从零训练全部级牌 · 2026-12-20
+
+在本机 M3 CPU 用种子 42 从随机权重开始训练。两份初始策略参数均与重新初始化的网络逐项相等，初始对手池为空，后续只引入本实验的快照。训练规则、终奖和输入不变。两队都在首次达到 240 万次有效决策的轮末停止，每轮覆盖所有级牌，非法出牌为零。完整统计见[实验记录](evidence/scratch-levels.json)，模型和回放保留在本机 experiments 下。
+
+|模型|训练轮数|训练局数|每级局数|决策数|采样与更新|对规则 AI，416 局|对规则 AI，另 1,664 局|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|MAPPO-SCRATCH-001|121|27,648|2,126–2,127|2,412,530|3,328.9 秒|316 胜，75.96%|1,217 胜，73.14%|
+|DMC-SCRATCH-001|123|28,224|2,171–2,172|2,416,715|823.6 秒|272 胜，65.38%|1,126 胜，67.67%|
+
+两份训练有并发时段。DMC 的 MLP 估算动作收益，更新时只重算已选动作。MAPPO 的 Transformer 处理公开历史，更新时计算所有合法动作的分布和独立的集中式价值网络。运行时间还受实际更新轮数和并发负载影响。
+
+按同一批 416 局固定发牌，MAPPO 第 14、30、62、91、121 轮各赢 225、266、307、304、316 局。另用 832 副牌换边，对规则 AI 的胜率从[第 14 轮](http://127.0.0.1:8765/?id=MAPPO14-RULE-001)的 54.39% 提升到[第 121 轮](http://127.0.0.1:8765/?id=MAPPO121-RULE-001)的 73.14%（95% 区间 71.03%–75.18%）。[DMC 对规则](http://127.0.0.1:8765/?id=DMC123-RULE-001)使用相同发牌。
+
+[两队直接对战](http://127.0.0.1:8765/?id=DUEL-SCRATCH-001)使用另 832 副牌。MAPPO 986 胜，DMC 678 胜，双上 489 比 199。MAPPO 的配对胜率区间为 57.0%–61.4%。已复核 151,246 手的贪心出牌、轮转和计分。仅测试了一次训练种子，两套网络也不同。
+
+在原 CHECK-ALL-001 的 MAPPO 座位上，用同一组打 3 到 A 的 1,689 次走完机会复算。上一版 MAPPO 选走完 1,422 次，从零版选走完 1,648 次。234 组普通红心 2 的换花色对照中，走完的平均概率从旧版 75.65% 与 96.29% 变为 99.12% 与 99.14%。这批局面来自旧版轨迹，仅用于诊断。原第 10881 局第 45 手打 2、手持 AAA22 的问题仍存在。两支新队都先出对 2，MAPPO 给直接走完约 0.10%，DMC 给对 2 和三带对的 Q 值分别为 0.557 和 0.453。
+
+另以种子 1003200000 各打 1,664 局全级牌，新 MAPPO 对 MAPPO-ALL-001 胜率 63.76%，新 DMC 对 DMC-ALL-001 胜率 55.65%。打 2 用种子 1003300000 各打 512 局，新 MAPPO 对 SCALE-001 胜率 40.63%，新 DMC 对 DMC-001 胜率 36.91%。单级牌专训版仍有优势，未修改 Skydive 默认模型。
+
+以下命令用于复现实验，训练和比赛输出目录需要尚未存在。局面复算依赖本机 CHECK-ALL-001 的回放。45 项 Python 测试通过，已在本机 Chrome 验证分级看板与对战回放。
+
+```bash
+python -u -m guandan.train --config configs/transformer_mappo.yaml --out experiments/MAPPO-SCRATCH-001 --level all --rounds 160 --target-samples 2400000 --evaluation-games 416
+python -u -m guandan.train --config configs/dmc.yaml --out experiments/DMC-SCRATCH-001 --level all --rounds 160 --target-samples 2400000 --evaluation-games 416
+python -m guandan.duel --agent-a experiments/DMC-SCRATCH-001/actor.pt --agent-b experiments/MAPPO-SCRATCH-001/actor.pt --names DMC MAPPO --level all --games 1664 --seed 1003100000 --out experiments/DUEL-SCRATCH-001
+python -m guandan.duel --agent-a experiments/MAPPO-SCRATCH-001/actor.pt --agent-b rule --names MAPPO-v121 规则AI --games 1664 --level all --seed 1003400000 --out experiments/MAPPO121-RULE-001
+python -m guandan.duel --agent-a experiments/DMC-SCRATCH-001/actor.pt --agent-b rule --names DMC-v123 规则AI --games 1664 --level all --seed 1003400000 --out experiments/DMC123-RULE-001
+python -m scripts.compare_finishes experiments/CHECK-ALL-001 --team MAPPO --actors experiments/MAPPO-ALL-001/actor.pt experiments/MAPPO-SCRATCH-001/actor.pt experiments/DMC-ALL-001/actor.pt experiments/DMC-SCRATCH-001/actor.pt
+```
+
 ## 下一次会话
 
 1. **优先查贪心退步。** 在新的独立种子上按相同有效样本和墙钟预算复核 EXP-006 的主动过牌率、PASS 与最强非 PASS 分差、对手或队友领出差别。按概率采样和贪心分开报告。固定基线、奖励、信息边界，无需先改规则。当前 32 发牌组不足以证明棋力提升。

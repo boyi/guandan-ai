@@ -17,6 +17,7 @@ from guandan.models.cards import decision
 from guandan.train import train
 from guandan.training.self_play import build, collect
 from scripts.audit_duel import audit, suit_controls
+from scripts.compare_finishes import compare_finishes, positions
 
 
 def config():
@@ -187,3 +188,30 @@ def test_ordinary_heart_two_control_preserves_choices():
     obs["played"][1] = 2
     obs["hand"] = [hand.count(c) for c in range(54)]
     assert not list(suit_controls(obs, actions(hand, 12)))
+
+
+def test_compare_finish_opportunities_on_identical_boards(tmp_path):
+    torch.set_num_threads(2)
+    path = tmp_path / "duel"
+    model = tmp_path / "dmc.pt"
+    cfg = config()
+    torch.manual_seed(42)
+    torch.save(dict(config=cfg, actor=build(cfg)[0].state_dict()), model)
+    duel(model, "rule", path, names=["DMC", "rule"], games=26, level="all")
+    counts = audit(path)["teams"]["DMC"]
+    cases = list(positions(path, "DMC"))
+    assert cases and all(
+        len(r["_history"]) == r["history_end"] and "global_state" not in r
+        for _, rows in cases
+        for r in rows
+    )
+    assert len(cases) == counts["with_2H_can_finish"] + counts["without_2H_can_finish"]
+    stats = compare_finishes(cases, load_actor(model))
+    assert (
+        stats["finished"]
+        == len(cases) - counts["with_2H_missed"] - counts["without_2H_missed"]
+    )
+    ppo = build(yaml.safe_load(Path("configs/mappo.yaml").read_text()))[0]
+    follow = compare_finishes(cases, ppo)
+    assert follow["opportunities"] == stats["opportunities"]
+    assert follow.get("suit_controls", 0) == sum(len(rows) > 1 for _, rows in cases)
