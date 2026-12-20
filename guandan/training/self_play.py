@@ -106,12 +106,16 @@ def collect(cfg, models, version, offset, pool):
                 net = actor if who == "current" else frozen[who]
                 scores, mask = net(actor_inputs(batch))
                 if isinstance(net, MonteCarloQ):
-                    pi = torch.distributions.Categorical(
-                        probs=net.probabilities(scores, mask)
-                    )
+                    # Multinomial accepts nonnegative weights. Float32 sums of
+                    # thousands of epsilon-sized terms can differ from 1 by >1e-6.
+                    weights = net.probabilities(scores, mask)
+                    action = torch.multinomial(weights, 1).flatten()
+                    chosen = weights.gather(1, action[:, None]).flatten()
+                    logp = (chosen / weights.sum(-1)).log()
                 else:
                     pi = distribution(scores, mask)
-                action = pi.sample()
+                    action = pi.sample()
+                    logp = pi.log_prob(action)
                 if (
                     isinstance(net, MonteCarloQ)
                     and indices[0] == 0
@@ -125,7 +129,7 @@ def collect(cfg, models, version, offset, pool):
                         picks[i] = a
                     inference += time.perf_counter() - t
                     continue
-                logps = pi.log_prob(action).tolist()
+                logps = logp.tolist()
                 if critic is None:
                     values = scores.gather(1, action[:, None]).flatten().tolist()
                 else:
