@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin==1.11.5"]
+build-backend = "maturin"
+
+[project]
+name = "guandan-lab"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["torch==2.5.1", "numpy==1.26.4", "PyYAML==6.0.2", "tensorboard==2.18.0"]
+
+[tool.maturin]
+manifest-path = "engine/Cargo.toml"
+module-name = "guandan._engine"
+python-source = "."
+features = ["python"]

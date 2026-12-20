@@ -17,3 +17,7 @@
 ## 0 已验证
 
 M3 CPU，Python 3.11.18，PyTorch 2.5.1。运行 `python -m guandan.train --config configs/take_cards.yaml --out experiments/EXP-001`，24 轮 12312 条，5 个测试通过。见 [逐状态精确值](evidence/take.md) 与 [第 1 局真实记录](evidence/take-sample.json)。固定起点 Vπ 0.01852 → 0.99845，6 张访问 0 次且并列最优。首步取 2，δ=-0.153596，后续 GAE=0.804128，A=0.610325，标准化后 0.698642。批次 256 条，样本对 Actor 均值贡献 -0.002755，本批取 2 概率 0.603245 → 0.593184。下一阶段替换环境，保留按座位回溯及检查器。
+
+## 1 已验证（候选 A）
+
+`sh scripts/build.sh && python -m guandan.benchmark.engine`。M3 4 线程种子 0–99999，[100000 局](evidence/stress.json)，13402999 步，最长 194，0 异常，7.316 s。2 项 Rust、7 项 Python 测试通过，含 39 组小手牌的子集与配牌声明穷举、固定种子逐步重放。批量 PyO3 传递每桌快照和整批索引。下一步用动态评分替换随机决策。
