@@ -46,7 +46,7 @@ impl Game {
             self.actions = legal(&self.hands[self.turn], self.level, self.top.as_ref());
         }
     }
-    fn settle(&mut self) {
+    pub(crate) fn settle(&mut self) {
         let winner = self.order[0];
         let second = self.order[1];
         let double = winner % 2 == second % 2;

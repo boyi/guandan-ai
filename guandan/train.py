@@ -1,7 +1,7 @@
 """Run complete rollouts, commit checkpoints only at round boundaries."""
+
 import argparse
 import json
-import os
 import platform
 import random
 import resource
@@ -18,13 +18,17 @@ from torch.utils.tensorboard import SummaryWriter
 
 from guandan.algorithms.gae import advantages, group_seats
 from guandan.algorithms.ppo import update
+from guandan.training.checkpoint import atomic, restore, rng_state
 
 
 def device(name):
-    available = {"cpu": True, "mps": torch.backends.mps.is_available(),
-                 "cuda": torch.cuda.is_available()}
+    available = {
+        "cpu": True,
+        "mps": torch.backends.mps.is_available(),
+        "cuda": torch.cuda.is_available(),
+    }
     if name == "auto":
-        name = next(k for k in ("cuda", "mps", "cpu") if available[k])
+        name = next(k for k in ("cuda", "cpu") if available[k])
     if not available.get(name):
         raise RuntimeError(f"{name} unavailable, detected {available}")
     return name
@@ -35,25 +39,6 @@ def dump(path, obj, append=False):
         print(json.dumps(obj, ensure_ascii=False, allow_nan=False), file=f)
 
 
-def atomic(path, data):
-    tmp = path.with_suffix(".tmp")
-    torch.save(data, tmp)
-    tmp.replace(path)
-
-
-def rng_state(backend):
-    return dict(python=random.getstate(), numpy=np.random.get_state(), cpu=torch.get_rng_state(),
-                accelerator=None if backend == "cpu" else getattr(torch, backend).get_rng_state())
-
-
-def restore(state, backend):
-    random.setstate(state["python"])
-    np.random.set_state(state["numpy"])
-    torch.set_rng_state(state["cpu"])
-    if state["accelerator"] is not None and backend != "cpu":
-        getattr(torch, backend).set_rng_state(state["accelerator"])
-
-
 def diagnostics(rows):
     out = {}
     groups = {"all": rows}
@@ -62,10 +47,14 @@ def diagnostics(rows):
     for seat, group in groups.items():
         for key in ("old_value", "raw_advantage", "value_target"):
             x = np.array([r[key] for r in group])
-            out[f"{seat}/{key}"] = dict(mean=x.mean(), q=np.quantile(x, [.05, .5, .95]).tolist())
+            out[f"{seat}/{key}"] = dict(
+                mean=x.mean(), q=np.quantile(x, [0.05, 0.5, 0.95]).tolist()
+            )
     y = np.array([r["value_target"] for r in rows])
     pred = np.array([r["old_value"] for r in rows])
-    out["explained_variance"] = float(1 - (y-pred).var()/y.var()) if y.var() > 0 else None
+    out["explained_variance"] = (
+        float(1 - (y - pred).var() / y.var()) if y.var() > 0 else None
+    )
     return out
 
 
@@ -82,21 +71,42 @@ def git(*args):
 
 
 def report(path, before, after, visits):
-    with (path/"report.md").open("w") as f:
+    with (path / "report.md").open("w") as f:
         print("# 七张牌 · CPU 基线\n", file=f)
-        print("固定七张先手，对手均匀随机。检验 PPO 是否提高起点精确期望。概率按合法动作顺序排列。\n", file=f)
-        print("|余牌|合法|Q*|最优|次数|π 初始|π 训练后|Vπ 初→末|V*|Critic 初→末|", file=f)
+        print(
+            "固定七张先手，对手均匀随机。检验 PPO 是否提高起点精确期望。概率按合法动作顺序排列。\n",
+            file=f,
+        )
+        print(
+            "|余牌|合法|Q*|最优|次数|π 初始|π 训练后|Vπ 初→末|V*|Critic 初→末|", file=f
+        )
         print("|---|---|---|---|---|---|---|---|---|---|", file=f)
         for x, y, count in zip(before, after, visits):
-            fmt = lambda p: ", ".join(f"{a:.5f}" for a in p)
-            print(f"|{y['n']}|{y['legal']}|{fmt(y['q'].values())}|{y['best']}|{count}|"
-                  f"{fmt(x['policy'])}|{fmt(y['policy'])}|{x['exact']:.5f} → {y['exact']:.5f}|"
-                  f"{y['optimal']}|{x['critic']:.4f} → {y['critic']:.4f}|", file=f)
-        print(f"\n共 {sum(visits)} 个决策。起点精确收益变化 {after[-1]['exact']-before[-1]['exact']:+.5f}。"
-              "六张从未访问，网络输出来自参数共享。单种子不足以判断稳定性，下一项可验证多种子方差。", file=f)
+
+            def fmt(p):
+                return ", ".join(f"{a:.5f}" for a in p)
+
+            print(
+                f"|{y['n']}|{y['legal']}|{fmt(y['q'].values())}|{y['best']}|{count}|"
+                f"{fmt(x['policy'])}|{fmt(y['policy'])}|{x['exact']:.5f} → {y['exact']:.5f}|"
+                f"{y['optimal']}|{x['critic']:.4f} → {y['critic']:.4f}|",
+                file=f,
+            )
+        print(
+            f"\n共 {sum(visits)} 个决策。起点精确收益变化 {after[-1]['exact'] - before[-1]['exact']:+.5f}。"
+            "六张从未访问，网络输出来自参数共享。单种子不足以判断稳定性，下一项可验证多种子方差。",
+            file=f,
+        )
 
 
 def train(cfg, path, resume=None, rounds=None):
+    if cfg["game"] not in {"take", "guandan"}:
+        raise ValueError("unknown environment")
+    if (
+        cfg.get("environment", {}).get("num_envs", 1) < 1
+        or cfg["training"]["rollout_samples"] < 1
+    ):
+        raise ValueError("empty rollout configuration")
     if cfg["dtype"] != "float32":
         raise ValueError("only float32 tested")
     backend = device(cfg["device"])
@@ -109,36 +119,62 @@ def train(cfg, path, resume=None, rounds=None):
     else:
         from guandan.training import self_play as task
     path.mkdir(parents=True, exist_ok=bool(resume))
+    if resume and not (path / "config.yaml").exists():
+        (path / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
     hp = cfg["training"]
     models = tuple(m.to(backend) for m in task.build(cfg))
-    opts = [torch.optim.Adam(m.parameters(), lr=hp[k+"_lr"]) for k, m in zip(("actor","critic"), models)]
-    state = dict(iteration=0, samples=0, games=0, visits=[0]*7, pool=[], config=cfg)
+    opts = [
+        torch.optim.Adam(m.parameters(), lr=hp[k + "_lr"])
+        for k, m in zip(("actor", "critic"), models)
+    ]
+    state = dict(iteration=0, samples=0, games=0, visits=[0] * 7, pool=[], config=cfg)
     if resume:
+        if not (path / "initial.pt").exists():
+            atomic(path / "initial.pt", dict(actor=models[0].state_dict(), config=cfg))
         state = resume
-        for m, o, weights, opt in zip(models, opts, state["models"], state["optimizers"]):
+        for m, o, weights, opt in zip(
+            models, opts, state["models"], state["optimizers"]
+        ):
             m.load_state_dict(weights)
             o.load_state_dict(opt)
     else:
-        (path/"config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+        (path / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
         state["initial"] = task.evaluate(models)
-        atomic(path/"initial.pt", dict(actor=models[0].state_dict(), config=cfg))
+        atomic(path / "initial.pt", dict(actor=models[0].state_dict(), config=cfg))
         # Match rollout randomness across critic ablations despite different parameter counts.
         if cfg["game"] != "take":
             torch.manual_seed(cfg["seed"])
-    metadata = dict(start=datetime.now().isoformat(), git=git("rev-parse", "--verify", "HEAD") or None,
-                    dirty=bool(git("status","--porcelain")), device=backend, platform=platform.platform(),
-                    python=platform.python_version(), seed=cfg["seed"], deps={p: version(p) for p in
-                    ["torch","numpy","PyYAML","tensorboard"]}, parameters=[sum(p.numel() for p in m.parameters())
-                    for m in models], rules="take-v1" if cfg["game"]=="take" else "gd-single-A",
-                    encoding="v1", resumed_at=state["iteration"])
-    writer = SummaryWriter(str(path/"tb"))
+    metadata = dict(
+        agent_versions={"random": "uniform-v1", "rule": "length-v1"},
+        available=dict(
+            mps=torch.backends.mps.is_available(), cuda=torch.cuda.is_available()
+        ),
+        start=datetime.now().isoformat(),
+        git=git("rev-parse", "--verify", "HEAD") or None,
+        dirty=bool(git("status", "--porcelain")),
+        device=backend,
+        platform=platform.platform(),
+        python=platform.python_version(),
+        seed=cfg["seed"],
+        deps={p: version(p) for p in ["torch", "numpy", "PyYAML", "tensorboard"]},
+        parameters=[sum(p.numel() for p in m.parameters()) for m in models],
+        rules="take-v1" if cfg["game"] == "take" else "gd-single-A",
+        encoding="v1",
+        resumed_at=state["iteration"],
+    )
+    if resume and (path / "metadata.json").is_file():
+        original = json.loads((path / "metadata.json").read_text())
+        metadata["start"] = original["start"]
+    writer = SummaryWriter(str(path / "tb"))
     if resume:
         restore(state["rng"], backend)
-    dump(path/"metadata.json", metadata)
+    dump(path / "metadata.json", metadata)
     for _ in range(rounds or cfg["rounds"]):
         tick = time.perf_counter
         t0 = tick()
-        rows, replay, game = task.collect(cfg, models, state["iteration"], state["games"], state["pool"])
+        rows, replay, game = task.collect(
+            cfg, models, state["iteration"], state["games"], state["pool"]
+        )
         t1 = tick()
         advantages(rows, hp["gamma"], hp["gae_lambda"], hp["normalize_advantage"])
         t2 = tick()
@@ -148,41 +184,74 @@ def train(cfg, path, resume=None, rounds=None):
         state["samples"] += len(rows)
         state["games"] += game["games"]
         i, samples = state["iteration"], state["samples"]
-        speed = dict(rollout_s=t1-t0, gae_s=t2-t1, update_s=t3-t2, total_s=t3-t0,
-                     decisions_s=len(rows)/(t3-t0), games_s=game["games"]/(t3-t0),
-                     max_rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        speed = dict(
+            rollout_s=t1 - t0,
+            gae_s=t2 - t1,
+            update_s=t3 - t2,
+            total_s=t3 - t0,
+            decisions_s=len(rows) / (t3 - t0),
+            games_s=game["games"] / (t3 - t0),
+            max_rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        )
         if backend == "mps":
-            speed.update(mps_bytes=torch.mps.current_allocated_memory(),
-                         driver_bytes=torch.mps.driver_allocated_memory())
-        result = dict(iteration=i, samples=samples, new=len(rows), ppo=metrics, performance=speed,
-                      value=diagnostics(rows), rollout=game)
-        dump(path/"metrics.jsonl", result, True)
-        dump(path/"replay.jsonl", dict(iteration=i, **replay), True)
+            speed.update(
+                mps_bytes=torch.mps.current_allocated_memory(),
+                driver_bytes=torch.mps.driver_allocated_memory(),
+            )
+        if "self_play" in cfg:
+            game["mode"] = "self_play"
+        else:
+            game["mode"] = "fixed"
+        result = dict(
+            iteration=i,
+            samples=samples,
+            new=len(rows),
+            ppo=metrics,
+            performance=speed,
+            value=diagnostics(rows),
+            rollout=game,
+        )
+        dump(path / "metrics.jsonl", result, True)
+        dump(path / "replay.jsonl", dict(iteration=i, **replay), True)
         for trace in traces:
-            dump(path/"samples.jsonl", dict(iteration=i, **trace), True)
+            dump(path / "samples.jsonl", dict(iteration=i, **trace), True)
         log_scalars(writer, result, i)
         writer.flush()
         if "visits" in game:
-            state["visits"] = [x+y for x, y in zip(state["visits"], game["visits"])]
+            state["visits"] = [x + y for x, y in zip(state["visits"], game["visits"])]
         else:
             task.snapshot(cfg, path, models[0], state, len(rows))
-        state.update(models=[m.state_dict() for m in models], optimizers=[o.state_dict() for o in opts],
-                     rng=rng_state(backend), path=str(path.resolve()))
-        atomic(path/"checkpoint.pt", state)
-        metadata.update(last_save=datetime.now().isoformat(), pool=state["pool"], samples=samples)
-        dump(path/"metadata.json", metadata)
-        print(f"{path} round={i} samples={samples} speed={speed['decisions_s']:.0f}/s "
-              f"KL={metrics['kl']:.5f} reward={game['reward']:.4f}", flush=True)
+        state.update(
+            models=[m.state_dict() for m in models],
+            optimizers=[o.state_dict() for o in opts],
+            rng=rng_state(backend),
+            path=str(path.resolve()),
+        )
+        atomic(path / "checkpoint.pt", state)
+        metadata.update(
+            last_save=datetime.now().isoformat(), pool=state["pool"], samples=samples
+        )
+        dump(path / "metadata.json", metadata)
+        print(
+            f"{path} round={i} samples={samples} speed={speed['decisions_s']:.0f}/s "
+            f"KL={metrics['kl']:.5f} reward={game['reward']:.4f}",
+            flush=True,
+        )
     writer.close()
-    atomic(path/"actor.pt", dict(actor=models[0].state_dict(), config=cfg, encoding="v1"))
+    atomic(
+        path / "actor.pt", dict(actor=models[0].state_dict(), config=cfg, encoding="v1")
+    )
     if cfg["game"] == "take":
         after = task.evaluate(models)
-        dump(path/"evaluation.json", dict(initial=state["initial"], final=after, visits=state["visits"]))
+        dump(
+            path / "evaluation.json",
+            dict(initial=state["initial"], final=after, visits=state["visits"]),
+        )
         report(path, state["initial"], after, state["visits"])
     else:
         task.finish(path, cfg, state)
     metadata["finished"] = datetime.now().isoformat()
-    dump(path/"metadata.json", metadata)
+    dump(path / "metadata.json", metadata)
     return state
 
 
@@ -194,11 +263,28 @@ def main():
     p.add_argument("--out", type=Path)
     p.add_argument("--rounds", type=int)
     args = p.parse_args()
-    saved = torch.load(args.resume, map_location="cpu", weights_only=False) if args.resume else None
+    saved = (
+        torch.load(args.resume, map_location="cpu", weights_only=False)
+        if args.resume
+        else None
+    )
     cfg = saved["config"] if saved else yaml.safe_load(args.config.read_text())
-    path = args.out or (args.resume.parent if saved else
-                        Path("experiments")/datetime.now().strftime("EXP-%Y%m%d-%H%M%S-%f"))
-    train(cfg, path, saved, args.rounds or (1 if saved else None))
+    path = args.out or (
+        args.resume.parent
+        if saved
+        else Path("experiments") / datetime.now().strftime("EXP-%Y%m%d-%H%M%S-%f")
+    )
+    if args.rounds is not None and args.rounds < 1:
+        p.error("rounds must be positive")
+    if (
+        saved
+        and args.out
+        and args.out.exists()
+        and args.out.resolve() != args.resume.parent.resolve()
+    ):
+        p.error("resume into the source experiment or a new directory")
+    cfg["rounds"] = args.rounds or (1 if saved else cfg["rounds"])
+    train(cfg, path, saved)
 
 
 if __name__ == "__main__":

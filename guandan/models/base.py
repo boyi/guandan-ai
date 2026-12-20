@@ -16,5 +16,10 @@ class ValueNet(nn.Module):
         self.net = mlp([size, *hidden, 1], nn.Tanh if size == 7 else nn.ReLU)
 
     def forward(self, rows):
-        return self.net(torch.tensor([r[self.key] for r in rows],
-                                     device=next(self.parameters()).device, dtype=torch.float)).flatten()
+        return self.net(
+            torch.tensor(
+                [r[self.key] for r in rows],
+                device=next(self.parameters()).device,
+                dtype=torch.float,
+            )
+        ).flatten()

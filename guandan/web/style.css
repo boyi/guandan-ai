@@ -1,0 +1,65 @@
+:root{--ink:#182e2b;--sub:#60726d;--edge:#dce4df;--green:#086754;--amber:#b15b22}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f5;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header,.row,.brand,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.line{justify-content:space-between}
+header{padding:15px 3vw;border-bottom:1px solid var(--edge);background:white}
+.brand{font-size:20px;font-weight:700;letter-spacing:-.3px}
+.brand span{display:grid;place-content:center;background:var(--green);color:white;width:34px;height:36px;border-radius:9px;font:27px Georgia;transform:rotate(-7deg)}
+label,small,p,#path,.muted{color:var(--sub)}
+small,#path{font-size:12px;font-weight:500;letter-spacing:.05em}
+.layout{display:grid;grid-template-columns:205px 1fr;max-width:1640px;margin:auto}
+aside{padding:36px 16px 10px 2vw}
+main{min-width:0;padding:34px 4vw 60px 2vw}
+button,select,input{font:inherit;color:inherit;cursor:pointer;max-width:100%;accent-color:var(--green)}
+button,select{background:white;border:1px solid #cddad4;border-radius:8px;padding:7px 14px}
+button:hover,nav .active{background:#dcefe7;color:#065643}
+button:disabled{cursor:default;opacity:.45}
+nav button{display:flex;align-items:center;gap:10px;border:none;background:none;width:100%;text-align:left;padding:12px;margin-bottom:6px;font-weight:550;white-space:nowrap}
+nav i{font:19px Georgia;width:22px;text-align:center}
+.aside-note{font-size:11px;padding:16px}
+.primary{background:var(--green);color:white;border-color:var(--green)}
+h1{margin:4px 0 22px;font-size:28px;letter-spacing:-.8px}
+h2{font-size:16px;margin:0 0 14px}
+h3{font-size:14px;margin:0}
+.box,.stat{background:white;border:1px solid var(--edge);border-radius:14px;min-width:0}
+.box{padding:20px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.stat{padding:16px}
+.stat b{display:block;font-size:clamp(17px,1.65vw,26px);font-weight:600;letter-spacing:-.5px;overflow-wrap:anywhere}
+.stat:first-child{background:#114d43;color:white;border-color:#114d43}
+.stat:first-child small{color:#b7ded2}
+table{border-collapse:collapse;min-width:100%;white-space:nowrap;text-align:right}
+td,th{padding:10px 12px;border-bottom:1px solid #edf0ef}
+th{position:sticky;top:0;background:#f4f7f5;color:var(--sub);font-weight:500;font-size:12px}
+td:first-child,th:first-child{text-align:left}
+tr.mark{background:#dcf4e7}
+tr:hover{background:#f3f6f1}
+.scroll{overflow:auto;max-height:400px}
+.chart{width:100%;height:130px;margin:14px 0 0;background:repeating-linear-gradient(to bottom,#edf2ef 0 1px,transparent 1px 32px)}
+.tag{font-size:12px;display:inline-block;padding:3px 9px;border-radius:6px;color:var(--green);background:#e5f2ec}
+.tape{display:flex;gap:6px;overflow:auto;padding-bottom:10px}
+.tape button{min-width:max-content}
+.tape .selected{background:#164f44;color:white}
+.felt{background:#104e43;color:white;border-radius:14px;padding:22px;margin:14px 0}
+.felt .muted,.felt small{color:#b9dbd0}
+.felt h2{font-size:20px;margin-bottom:6px}
+.hand{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:9px 0}
+.card{display:inline-grid;place-content:center;border:1px solid #d7dfdb;border-radius:5px;min-width:31px;height:43px;padding:2px;background:white;color:#222e37;font:bold 15px Georgia}
+.red{color:#bf4039}
+.seat{min-width:58px;font-weight:600}
+.hidden{font-size:13px;opacity:.8}
+.positive{color:var(--green)}
+.negative{color:var(--amber)}
+input[type=range]{width:100%;margin:12px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace}
+details{margin:12px 0}
+summary{cursor:pointer;color:var(--green)}
+@media(max-width:850px){
+.layout{display:block}aside{padding:12px 4vw}nav{display:flex;overflow:auto}nav button{width:auto;padding:9px}nav i,.aside-note{display:none}
+main{padding:10px 4vw 38px}.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr;gap:0}.box{padding:13px}
+header{gap:14px}.row{gap:6px}button,select{padding:7px 10px}select{max-width:52vw}.felt{padding:14px}.card{min-width:26px;height:35px;font-size:13px}}
+.felt select{color:var(--ink)}
+#jump{max-width:min(100%,350px)}
+.line+h2,.line+.line{margin-top:16px}

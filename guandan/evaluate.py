@@ -1,4 +1,5 @@
 """Matched deals, both sides, confidence interval resampled at the deal level."""
+
 import argparse
 import json
 import random
@@ -9,6 +10,8 @@ import numpy as np
 import torch
 
 from guandan._engine import Batch
+from guandan.algorithms.ppo import actor_inputs
+from guandan.models.history import EventStream
 from guandan.agents.fixed import choose
 from guandan.envs.guandan_env import parse
 from guandan.models.cards import CardActor, decision
@@ -23,82 +26,118 @@ def load_actor(path, backend="cpu"):
 
 @torch.no_grad()
 def match(a, b, games, level=2, seed=1_000_000_000):
-    if games<2 or games%2:
+    if games < 2 or games % 2:
         raise ValueError("games must be even")
-    agents = [k if str(k) in ("random","rule") else load_actor(k) for k in (a,b)]
+    agents = [k if str(k) in ("random", "rule") else load_actor(k) for k in (a, b)]
     ranks = Counter()
     rewards = []
-    for begin in range(0,games,64):
-        ns = range(begin,min(begin+64,games))
-        seeds = [seed+i//2 for i in ns]
+    for begin in range(0, games, 64):
+        ns = range(begin, min(begin + 64, games))
+        seeds = [seed + i // 2 for i in ns]
         rngs = [random.Random(j) for j in seeds]
-        env = Batch(seeds, level, [i//2%4 for i in ns], 4)
-        histories = [[] for _ in ns]
+        env = Batch(seeds, level, [i // 2 % 4 for i in ns], 4)
+        histories = [EventStream() for _ in ns]
         while True:
             views = json.loads(env.views())
             if all(v["done"] for v in views):
                 break
-            requests, picks = defaultdict(list), [-1]*len(views)
-            for i,v in enumerate(views):
+            requests, picks = defaultdict(list), [-1] * len(views)
+            for i, v in enumerate(views):
                 if v["done"]:
                     continue
-                side = (v["turn"]+i)%2
-                if isinstance(agents[side],str):
-                    picks[i] = choose(agents[side],v["legal"],rngs[i])
+                side = (v["turn"] + i) % 2
+                if isinstance(agents[side], str):
+                    picks[i] = choose(agents[side], v["legal"], rngs[i])
                 else:
                     requests[side].append(i)
             for side, ix in requests.items():
-                batch = [decision(views[i],histories[i]) for i in ix]
-                logits, mask = agents[side](batch)
-                for i,choice in zip(ix, logits.masked_fill(~mask,-torch.inf).argmax(-1).tolist()):
+                batch = [decision(views[i], histories[i]) for i in ix]
+                logits, mask = agents[side](actor_inputs(batch))
+                for i, choice in zip(
+                    ix, logits.masked_fill(~mask, -torch.inf).argmax(-1).tolist()
+                ):
                     picks[i] = choice
             env.step(picks)
-            for i,j in enumerate(picks):
-                if j<0:
+            for i, j in enumerate(picks):
+                if j < 0:
                     continue
                 v = views[i]
                 key = v["legal"][j]
                 left = v["left"].copy()
                 left[v["turn"]] -= len(parse(key)[2])
                 histories[i].append(dict(player=v["turn"], action_id=key, left=left))
-        for i,v in enumerate(views):
-            reward = v["rewards"][i%2]
+        for i, v in enumerate(views):
+            reward = v["rewards"][i % 2]
             rewards.append(reward)
-            ranks[("win" if reward>0 else "loss")+str(5-round(3*abs(reward)))] += 1
-    matrix = np.asarray(rewards).reshape(-1,2)
-    units = (matrix>0).mean(axis=1)
+            ranks[
+                ("win" if reward > 0 else "loss") + str(5 - round(3 * abs(reward)))
+            ] += 1
+    matrix = np.asarray(rewards).reshape(-1, 2)
+    units = (matrix > 0).mean(axis=1)
     rng = np.random.default_rng(42)
-    estimates = [rng.choice(units,len(units)).mean() for _ in range(2000)]
-    return dict(a=str(a), b=str(b), games=games, deals=len(units), seed=seed, policy="greedy",
-                win_rate=units.mean(), reward=matrix.mean(), ranks=dict(ranks),
-                win_ci95=np.quantile(estimates,[.025,.975]).tolist() if len(units)>1 else None,
-                paired_rewards=matrix.tolist())
+    estimates = [rng.choice(units, len(units)).mean() for _ in range(2000)]
+    return dict(
+        a=str(a),
+        b=str(b),
+        games=games,
+        deals=len(units),
+        seed=seed,
+        policy="greedy",
+        win_rate=units.mean(),
+        reward=matrix.mean(),
+        ranks=dict(ranks),
+        win_ci95=np.quantile(estimates, [0.025, 0.975]).tolist()
+        if len(units) > 1
+        else None,
+        paired_rewards=matrix.tolist(),
+    )
 
 
 def summarize(path, cfg, state):
     games = cfg["evaluation_games"]
-    data = [match(path/name, foe, games, cfg["environment"]["level"])
-            for foe in ["random","rule"] for name in ["initial.pt","actor.pt"]]
-    data.append(match(path/"actor.pt",path/"initial.pt",games,cfg["environment"]["level"]))
-    (path/"evaluation.json").write_text(json.dumps(data,ensure_ascii=False))
-    records = [json.loads(line) for line in (path/"metrics.jsonl").read_text().splitlines()]
+    data = [
+        match(path / name, foe, games, cfg["environment"]["level"])
+        for foe in ["random", "rule"]
+        for name in ["initial.pt", "actor.pt"]
+    ]
+    data.append(
+        match(
+            path / "actor.pt", path / "initial.pt", games, cfg["environment"]["level"]
+        )
+    )
+    (path / "evaluation.json").write_text(json.dumps(data, ensure_ascii=False))
+    records = [
+        json.loads(line) for line in (path / "metrics.jsonl").read_text().splitlines()
+    ]
     elapsed = sum(r["performance"]["total_s"] for r in records)
-    with (path/"report.md").open("w") as f:
-        print(f"# {path.name} · {cfg['actor']['architecture']} / {cfg['critic']['architecture']}\n",file=f)
-        print(f"检验训练能否超过初始化策略。{state['samples']} 次决策，采样和更新 {elapsed:.3f} 秒。"
-              f"每项 {games//2} 组同牌换边，网络取最大概率。\n",file=f)
+    with (path / "report.md").open("w") as f:
+        print(
+            f"# {path.name} · {cfg['actor']['architecture']} / {cfg['critic']['architecture']}\n",
+            file=f,
+        )
+        print(
+            f"检验训练能否超过初始化策略。{state['samples']} 次决策，采样和更新 {elapsed:.3f} 秒。"
+            f"每项 {games // 2} 组同牌换边，网络取最大概率。\n",
+            file=f,
+        )
         for r in data:
-            print(f"- {Path(r['a']).name} 对 {Path(r['b']).name} 胜率 {r['win_rate']:.1%}，"
-                  f"团队收益 {r['reward']:.3f}，胜率区间 {r['win_ci95']}", file=f)
-        print(f"\n对随机玩家胜率变化 {data[1]['win_rate']-data[0]['win_rate']:+.1%}。"
-              "短预算仅检查训练链路。下一步扩大独立发牌组和种子数，验证差异能否重复。",file=f)
+            print(
+                f"- {Path(r['a']).name} 对 {Path(r['b']).name} 胜率 {r['win_rate']:.1%}，"
+                f"团队收益 {r['reward']:.3f}，胜率区间 {r['win_ci95']}",
+                file=f,
+            )
+        print(
+            f"\n对随机玩家胜率变化 {data[1]['win_rate'] - data[0]['win_rate']:+.1%}。"
+            "短预算仅检查训练链路。下一步扩大独立发牌组和种子数，验证差异能否重复。",
+            file=f,
+        )
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--agent-a", required=True)
     p.add_argument("--agent-b", required=True)
-    p.add_argument("--games",type=int,default=100)
-    p.add_argument("--level",type=int,default=2)
+    p.add_argument("--games", type=int, default=100)
+    p.add_argument("--level", type=int, default=2)
     args = p.parse_args()
-    print(json.dumps(match(args.agent_a,args.agent_b,args.games,args.level)))
+    print(json.dumps(match(args.agent_a, args.agent_b, args.games, args.level)))

@@ -7,7 +7,10 @@ from guandan._engine import Batch
 @lru_cache(maxsize=65536)
 def parse(action_id):
     kind, power, cards, wild = action_id.split(":")
-    numbers = lambda s: tuple(map(int, s.split(","))) if s else ()
+
+    def numbers(s):
+        return tuple(map(int, s.split(","))) if s else ()
+
     return int(kind), int(power), numbers(cards), numbers(wild)
 
 
@@ -16,10 +19,16 @@ def relative(values, seat):
 
 
 def observe(view, seat):
-    return dict(hand=view["hands"][seat].copy(), played=view["played"].copy(),
-                top=view["top"], remaining=relative(view["left"], seat), level=view["level"],
-                owner=(view["owner"] - seat) % 4, turn=(view["turn"] - seat) % 4,
-                lead=view["top"] is None)
+    return dict(
+        hand=view["hands"][seat].copy(),
+        played=view["played"].copy(),
+        top=view["top"],
+        remaining=relative(view["left"], seat),
+        level=view["level"],
+        owner=(view["owner"] - seat) % 4,
+        turn=(view["turn"] - seat) % 4,
+        lead=view["top"] is None,
+    )
 
 
 class GuandanEnv:

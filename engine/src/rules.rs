@@ -213,7 +213,7 @@ pub fn legal(hand: &Hand, level: u8, target: Option<&Action>) -> Vec<Action> {
     }
     for (kind, width, count) in [(STRAIGHT, 5u8, 1u8), (PAIRS, 3, 2), (TRIPLES, 2, 3)] {
         for hi in width..=14 {
-            if !g.allowed(kind, hi, 6) && !(kind == STRAIGHT && g.allowed(FLUSH, hi, 5)) {
+            if !(g.allowed(kind, hi, 6) || kind == STRAIGHT && g.allowed(FLUSH, hi, 5)) {
                 continue;
             }
             let mut groups = [(0, 0); 5];

@@ -1,4 +1,5 @@
 """Collect complete tables with fixed lineups. Store one event stream per table."""
+
 import json
 import random
 import time
@@ -8,10 +9,11 @@ import numpy as np
 import torch
 
 from guandan._engine import Batch
+from guandan.models.history import EventStream
 from guandan.evaluate import load_actor
-from guandan.training.opponent_pool import select, snapshot
+from guandan.training.opponent_pool import select, snapshot as snapshot
 from guandan.agents.fixed import choose
-from guandan.algorithms.ppo import distribution
+from guandan.algorithms.ppo import actor_inputs, distribution
 from guandan.envs.guandan_env import parse
 from guandan.models.base import ValueNet
 from guandan.models.cards import CardActor, GLOBAL, OBS, decision
@@ -19,8 +21,9 @@ from guandan.models.cards import CardActor, GLOBAL, OBS, decision
 
 def build(cfg):
     central = cfg["critic"]["architecture"] == "centralized_mlp"
-    return CardActor(cfg["actor"]), ValueNet(GLOBAL if central else OBS,
-                                              cfg["critic"]["hidden_dims"], central)
+    return CardActor(cfg["actor"]), ValueNet(
+        GLOBAL if central else OBS, cfg["critic"]["hidden_dims"], central
+    )
 
 
 def evaluate(models):
@@ -43,37 +46,46 @@ def collect(cfg, models, version, offset, pool):
     actor, critic = models
     rows, lengths, rewards, opponents = [], [], [], Counter()
     wins = doubles = passes = bombs = choices = empty = 0
-    inference = enumeration = 0.
+    inference = enumeration = 0.0
     replay = None
     frozen = {}
     while len(rows) < cfg["training"]["rollout_samples"]:
         n = env["num_envs"]
         ids = [offset + len(lengths) + i + 1 for i in range(n)]
-        seeds = [cfg["seed"]+i-1 for i in ids]
+        seeds = [cfg["seed"] + i - 1 for i in ids]
         if max(seeds) >= 1_000_000_000:
             raise ValueError("training seed overlaps evaluation split")
-        first = [(i-1)%4 for i in ids]
-        teams = [((i-1)//4)%2 for i in ids]
+        first = [(i - 1) % 4 for i in ids]
+        teams = [((i - 1) // 4) % 2 for i in ids]
         opposing = [select(cfg, pool) for _ in ids]
         opponents.update(opposing)
-        for who in set(opposing) - {"current","random","rule"}:
+        for who in set(opposing) - {"current", "random", "rule"}:
             if who not in frozen:
                 frozen[who] = load_actor(who, next(actor.parameters()).device)
         games = Batch(seeds, env["level"], first, env["rust_workers"])
-        histories = [[] for _ in ids]
-        tracks = [{s:[] for s in range(4) if s%2==team or foe=="current"}
-                  for team,foe in zip(teams,opposing)]
+        histories = [EventStream() for _ in ids]
+        tracks = [
+            {s: [] for s in range(4) if s % 2 == team or foe == "current"}
+            for team, foe in zip(teams, opposing)
+        ]
         while True:
             t = time.perf_counter()
             views = json.loads(games.views())
-            enumeration += time.perf_counter()-t
+            enumeration += time.perf_counter() - t
             if all(v["done"] for v in views):
                 break
             if not histories[0] and replay is None:
-                replay = dict(game="guandan", game_id=ids[0], seed=seeds[0], level=env["level"],
-                              hands=views[0]["hands"], history=histories[0],
-                              team=teams[0], opponent=opposing[0])
-            picks = [-1]*n
+                replay = dict(
+                    game="guandan",
+                    game_id=ids[0],
+                    seed=seeds[0],
+                    level=env["level"],
+                    hands=views[0]["hands"],
+                    history=histories[0],
+                    team=teams[0],
+                    opponent=opposing[0],
+                )
+            picks = [-1] * n
             requests = defaultdict(list)
             for i, v in enumerate(views):
                 if v["done"]:
@@ -87,56 +99,89 @@ def collect(cfg, models, version, offset, pool):
             for who, indices in requests.items():
                 batch = [decision(views[i], histories[i]) for i in indices]
                 t = time.perf_counter()
-                pi = distribution(*(actor if who=='current' else frozen[who])(batch))
+                pi = distribution(
+                    *(actor if who == "current" else frozen[who])(actor_inputs(batch))
+                )
                 action = pi.sample()
                 if who != "current":
-                    for i,a in zip(indices,action.tolist()):
+                    for i, a in zip(indices, action.tolist()):
                         picks[i] = a
-                    inference += time.perf_counter()-t
+                    inference += time.perf_counter() - t
                     continue
                 logps = pi.log_prob(action).tolist()
                 values = critic(batch).tolist()
-                for i, sample, a, logp, value in zip(indices,batch,action.tolist(),logps,values):
+                for i, sample, a, logp, value in zip(
+                    indices, batch, action.tolist(), logps, values
+                ):
                     picks[i] = a
                     track = tracks[i][sample["player_id"]]
-                    sample.update(game_id=ids[i], policy_version=version, step=len(track)+1,
-                                  action_id=sample["legal_actions"][a], action_index=a,
-                                  old_log_prob=logp, old_value=value, reward=0.,
-                                  terminated=False, truncated=False)
+                    sample.update(
+                        game_id=ids[i],
+                        policy_version=version,
+                        step=len(track) + 1,
+                        action_id=sample["legal_actions"][a],
+                        action_index=a,
+                        old_log_prob=logp,
+                        old_value=value,
+                        reward=0.0,
+                        terminated=False,
+                        truncated=False,
+                    )
                     track.append(sample)
-                inference += time.perf_counter()-t
+                inference += time.perf_counter() - t
             games.step(picks)
-            for i,a in enumerate(picks):
-                if a<0:
+            for i, a in enumerate(picks):
+                if a < 0:
                     continue
                 v = views[i]
                 key = v["legal"][a]
                 kind, _, cards, _ = parse(key)
-                passes += kind==0
-                bombs += kind>=8
+                passes += kind == 0
+                bombs += kind >= 8
                 left = v["left"].copy()
                 left[v["turn"]] -= len(cards)
                 histories[i].append(dict(player=v["turn"], action_id=key, left=left))
-        for i,v in enumerate(views):
+        for i, v in enumerate(views):
             if replay["game_id"] == ids[i]:
                 replay.update(order=v["order"], rewards=v["rewards"])
             reward = v["rewards"][teams[i]]
             rewards.append(reward)
-            wins += reward>0
-            doubles += reward==1
+            wins += reward > 0
+            doubles += reward == 1
             lengths.append(len(histories[i]))
             empty += settle(tracks[i], v["rewards"])
             for track in tracks[i].values():
                 rows.extend(track)
     n = len(lengths)
     total = sum(lengths)
-    return rows, replay, dict(games=n, reward=sum(rewards)/n, win_rate=wins/n, double_rate=doubles/n,
-        mean_length=total/n, length_quantiles=np.quantile(lengths,[.5,.95,1]).tolist(),
-        over_window=sum(n>cfg["actor"].get("max_sequence_length",256) for n in lengths),
-        legal_mean=choices/total, pass_rate=passes/total, bomb_rate=bombs/total, illegal=0,
-        opponents=dict(opponents), empty=empty, inference_s=inference, enumeration_and_io_s=enumeration)
+    return (
+        rows,
+        replay,
+        dict(
+            games=n,
+            reward=sum(rewards) / n,
+            win_rate=wins / n,
+            double_rate=doubles / n,
+            mean_length=total / n,
+            length_quantiles=np.quantile(lengths, [0.5, 0.95, 1]).tolist(),
+            over_window=sum(
+                n > cfg["actor"].get("max_sequence_length", 256) for n in lengths
+            ),
+            legal_mean=choices / total,
+            pass_rate=passes / total,
+            bomb_rate=bombs / total,
+            illegal=0,
+            opponents=dict(opponents),
+            empty=empty,
+            inference_s=inference,
+            enumeration_and_io_s=enumeration,
+        ),
+    )
 
 
 def finish(path, cfg, state):
     from guandan.evaluate import summarize
+    from guandan.compare import probe
+
+    probe(path)
     summarize(path, cfg, state)

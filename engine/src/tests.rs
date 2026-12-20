@@ -51,3 +51,20 @@ fn lead_and_wind() {
     assert_eq!(g.turn, 2);
     assert!(g.top.is_none());
 }
+
+#[test]
+fn terminal_scores_and_double_finish() {
+    for (order, reward) in [
+        (vec![0, 2], 1.),
+        (vec![0, 1, 2], 2. / 3.),
+        (vec![0, 3, 1], 1. / 3.),
+    ] {
+        let mut game = Game::new(123, 2, 0);
+        game.order = order;
+        game.settle();
+        assert!(game.done);
+        assert_eq!(game.rewards, [reward, -reward, reward, -reward]);
+        assert_eq!(game.order.len(), if reward == 1. { 2 } else { 4 });
+        assert!(game.view()["legal"].as_array().unwrap().is_empty());
+    }
+}

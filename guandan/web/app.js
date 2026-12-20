@@ -1,0 +1,203 @@
+const $ = s => document.querySelector(s)
+const body = $('#body')
+const esc = s => String(s ?? '—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const fmt = (v,n=4) => Number.isFinite(v) ? v.toFixed(n) : '—'
+const pct = (v,n=1) => Number.isFinite(v) ? fmt(v*100,n)+'%' : '—'
+const delta = v => `<span class="${v>0?'positive':'negative'}">${v>0?'+':''}${fmt(v,7)}</span>`
+const options = (values,cur) => values.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(cur)?'selected':''}>${esc(t)}</option>`).join('')
+const panel = (name,content) => `<div class="box"><h2>${name}</h2>${content}</div>`
+const stats = pairs => `<div class="stats">${pairs.map(([k,v])=>`<div class="stat"><small>${k}</small><b>${v}</b></div>`).join('')}</div>`
+const empty = (message='此实验未保存相关数据')=>`<p>${message}</p>`
+function table(labels,rows,selected=-1){
+  if(!rows.length) return empty()
+  const head=labels.map(k=>`<th>${k}</th>`).join('')
+  return `<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${rows.map((row,i)=>`<tr class="${i===selected?'mark':''}">${row.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+}
+function chart(name,values,other=[],digits=3) {
+  const both=[...values,...other].filter(Number.isFinite)
+  if(!both.length) return panel(name,empty())
+  const max=Math.max(...both), min=Math.min(...both), n=Math.max(values.length,other.length)
+  const line=(arr,color)=>{
+    const points=arr.map((x,i)=>[4+492*i/Math.max(n-1,1),120-108*(x-min)/(max-min||1)])
+    if(!points.length)return ''
+    return `<polyline points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/><circle cx="${points.at(-1)[0]}" cy="${points.at(-1)[1]}" r="4" fill="${color}"/>`
+  }
+  return panel(name,`<div class="line"><b class="positive">${fmt(values.at(-1),digits)}</b><b class="negative">${other.length?fmt(other.at(-1),digits):''}</b><small>${fmt(min,digits)} – ${fmt(max,digits)}</small></div>
+    <svg class="chart" viewBox="0 0 500 130" preserveAspectRatio="none">${line(values,'#12816a')}${line(other,'#c16b32')}</svg>
+    <div class="line muted"><small>第 1 轮</small><small>第 ${n} 轮</small></div>`)
+}
+const pages=['实验概览','PPO 指标','对局回放','样本复算','模型评估','实验对比']
+const icons=['◫','⌁','♤','∑','◎','⇄']
+let runs=[], id, data, page=0, index=0, turn=0, seat='all', samples=[], compareId, round, request=0
+const fetchJSON=async url=>{const r=await fetch(url);if(!r.ok)throw new Error('暂时无法加载实验');return r.json()}
+const loadData = name => fetchJSON('/data?id='+encodeURIComponent(name))
+const game = ()=>data.replay[index]
+const trace = ()=>samples.find(t=>t.sample.history_end===turn)
+const names='ABCD'
+const ranks=['','','2','3','4','5','6','7','8','9','10','J','Q','K','A']
+const kinds=['过牌','单张','对子','三张','三带对','顺子','三连对','三同连张','炸弹','同花顺','四王']
+function card(c){return c>=52?['小王','大王'][c-52]:ranks[2+Math.floor(c/4)]+'♣♦♥♠'[c%4]}
+function action(key){
+  if(!key)return '—'
+  if(!key.includes(':'))return '取 '+esc(key)+' 张'
+  const [kind,power,raw,wild]=key.split(':')
+  const list=raw?raw.split(',').map(Number).map(card).join(' '):''
+  const sub=wild?' · 配 '+wild.split(',').map(r=>ranks[r]).join(' '):''
+  return `${kinds[kind]} ${list}${sub}`
+}
+function hand(counts) {
+  return counts.map((n,c)=>`<span class="card ${c===53||c%4===1||c%4===2?'red':''}">${card(c)}</span>`.repeat(n)).join('')
+}
+function overview(){
+  const m=data.metadata, all=data.metrics, last=all.at(-1), perf=last?.performance
+  if(!last)return empty('等待第一轮完成')
+  const cfg=data.config
+  return `<div class="line"><div class="row"><span class="tag">${m.finished?'已完成':'已记录进度'}</span><strong>${esc(cfg.actor.architecture)} · ${esc(cfg.critic.architecture)}</strong></div><small>最近保存 ${esc(m.last_save?.slice(0,19).replace('T',' '))}</small></div>`+
+    stats([['累计有效决策',last.samples.toLocaleString()],['完成轮次',last.iteration],['决策 / 秒',fmt(perf.decisions_s,1)],['峰值内存 · MiB',fmt(perf.max_rss/1048576,1)]])+
+    `<div class="grid">${chart('端到端吞吐 · 决策 / 秒',all.map(r=>r.performance.decisions_s),[],1)}${chart('采样队伍平均收益',all.map(r=>r.rollout.reward))}</div>`+
+    panel('本轮采样与优化',table(['对局','决策','非法','采样 / s','GAE / s','更新 / s','设备','MPS / MiB'],[[last.rollout.games,last.new,last.rollout.illegal,fmt(perf.rollout_s),fmt(perf.gae_s),fmt(perf.update_s),esc(m.device),fmt(perf.mps_bytes/1048576,2)]]))+
+    panel('运行环境',`<p>${esc(m.platform)} · Python ${esc(m.python)} · PyTorch ${esc(m.deps.torch)}</p><p>${esc(m.rules)} · 种子 ${m.seed} · 参数量 ${m.parameters.map(n=>n.toLocaleString()).join(' / ')}</p><p>采样统计按对局计算。固定对手结果见模型评估。</p><button class="primary" data-page="2">打开对局回放 →</button>`)
+}
+function metrics(){
+  const rows=data.metrics,r=rows[round]
+  if(!r)return empty()
+  const pairs=[['近似 KL','kl'],['熵','entropy'],['超出区间比例','outside'],['实际平坦区比例','flat'],['策略损失','policy_loss'],['价值均方误差','critic_loss'],['Actor 梯度范数','actor_grad_norm'],['Critic 梯度范数','critic_grad_norm']]
+  return `<div class="row"><label>对齐轮次</label><select id="round">${options(rows.map((v,i)=>[i,'第 '+v.iteration+' 轮']),round)}</select><small>下方曲线截至该轮 · 按有效更新样本加权</small></div>`+
+    stats(pairs.slice(0,4).map(([k,f])=>[k,fmt(r.ppo[f],6)]))+
+    `<div class="grid">${pairs.map(([k,f])=>chart(k,rows.slice(0,round+1).map(x=>x.ppo[f]),[],6)).join('')}</div>`+
+    panel('本轮明细',table(['字段','数值'],Object.entries(r.ppo).map(([k,v])=>[esc(k),esc(JSON.stringify(v))])))
+}
+function gameControls(){
+  return `<div class="line"><div class="row"><select id="game">${options(data.replay.map((g,i)=>[i,`第 ${g.iteration} 轮 · 第 ${g.game_id} 局`]),index)}</select>
+    <select id="jump"><option value="">定位已存样本</option>${options(samples.map(({sample:s})=>[s.history_end,`第 ${s.history_end+1} 手 · ${names[s.player_id]} 的第 ${s.step} 次决策`]),turn)}</select></div><span class="tag">${esc(data.metadata.rules)}</span></div>`
+}
+function privateHands(g){
+  if(g.game==='take')return `<h2>桌面剩余 ${turn?g.history[turn-1].left:7} 张</h2>`
+  const hands=g.hands.map(h=>[...h])
+  g.history.slice(0,turn).forEach(e=>{
+    const raw=e.action_id.split(':')[2]
+    if(raw)raw.split(',').forEach(c=>hands[e.player][+c]--)
+  })
+  return hands.map((h,i)=>`<div class="hand"><div class="seat">${names[i]} · ${h.reduce((a,b)=>a+b,0)}</div>${seat==='all'||i===+seat?hand(h):'<span class="hidden">手牌不可见</span>'}</div>`).join('')
+}
+function replay(){
+  const g=game()
+  if(!g)return empty('暂无回放')
+  const e=g.history[turn], n=g.history.length
+  const order=g.order?.map(i=>names[i]).join(' → ')+(g.order?.length===2?' · 另两席并列末位':'')
+  return gameControls()+`<div class="felt"><div class="line"><h2>${e?'轮到 '+names[e.player]+' · 出牌前':'对局结束'}</h2>
+    ${g.hands?`<div class="row"><small>级牌 ${ranks[g.level]}</small><select id="seat">${options([['all','全知视角'],...[0,1,2,3].map(i=>[i,names[i]+' 的视角'])],seat)}</select></div>`:''}</div>
+    <small>${seat==='all'?'复盘专用 · 私牌全开':'私人手牌仅对本座位显示'}</small>${privateHands(g)}
+    <hr><small>${e?'本手公开动作':'最终名次'}</small><h2>${e?action(e.action_id):g.order?order:'取尽者 '+names[g.history.at(-1).player]}</h2></div>
+    <div class="row"><button id="prev" ${turn?'':'disabled'}>← 上一步</button><b>${Math.min(turn+1,n)} / ${n}</b><button id="next" ${e?'':'disabled'}>下一步 →</button>
+    <button class="primary" data-page="3" ${trace()?'':'disabled'}>${trace()?'复算此步 PPO →':'此步未保存更新'}</button></div>
+    <input aria-label="回放进度" type="range" min="0" max="${n}" value="${turn}" id="slider">`+
+    panel('公开出牌记录 · 点击定位',`<div class="tape">${g.history.map((h,i)=>`<button data-turn="${i}" class="${i===turn?'selected':''}">${i+1} · ${names[h.player]}<br>${action(h.action_id)}</button>`).join('')}</div>`)
+}
+function inspector(){
+  const t=trace()
+  if(!t)return gameControls()+empty('此步未采样。请选择已存样本。')
+  const s=t.sample,v=t.snapshots,b=t.batch,c=data.config.training
+  const phases=['start','before','after','end'], titles=['轮初','批前','批后','轮末']
+  const a=s.action_id
+  const values=[['即时奖励',s.reward],['旧 V',s.old_value],['下一个旧 V',s.next_old_value],['TD 误差',s.td_error],['后续 GAE',s.next_gae],['原始 A',s.raw_advantage],['标准化 A',s.normalized_advantage],['目标 V',s.value_target]]
+  const acts=s.legal_actions.map(k=>{
+    const [x,y,z,w]=phases.map(p=>v[p]?.actions[k])
+    return [action(k),fmt(x?.logit,6),fmt(w?.logit,6),fmt(x?.probability,7),fmt(y?.probability,7),fmt(z?.probability,7),fmt(w?.probability,7),delta(w?.delta)]
+  })
+  const history=game().history.slice(0,turn)
+  return gameControls()+`<div class="line"><h2>${names[s.player_id]} · ${action(a)}</h2><button data-page="2">返回回放</button></div><small>策略 v${s.policy_version} · 第 ${s.step} 次决策 · 公开历史 [0, ${turn}) · ${s.terminated?'终局':'非终局'} · 旧 log π = ${fmt(s.old_log_prob,7)}</small>`+
+    stats([['用于优化的 A',fmt(s.advantage,6)],['批前概率',pct(v.before?.actions[a]?.probability,4)],['批后概率',pct(v.after?.actions[a]?.probability,4)],['轮末概率',pct(v.end.actions[a].probability,4)]])+
+    panel('01　决策时可见信息',`<div class="hand">${game().hands?hand(s.observation.slice(0,54)):'剩余 '+s.global_state[0]+' 张'}</div>
+      <details><summary>公开历史 · ${turn} 手</summary>${history.map(h=>`<p>${names[h.player]} · ${action(h.action_id)}</p>`).join('')||'开局'}</details>`)+
+    panel('02　回报与价值目标',table(['项目','数值'],values.map(([k,x])=>[k,fmt(x,7)]))+
+      `<p>δ = ${fmt(s.reward)} + ${c.gamma} × ${fmt(s.next_old_value)} − ${fmt(s.old_value)} = ${fmt(s.td_error,6)}<br>
+      A = δ + ${c.gamma} × ${c.gae_lambda} × ${fmt(s.next_gae,6)} = ${fmt(s.raw_advantage,6)}<br>
+      V 目标 = 旧 V + 原始 A = ${fmt(s.value_target,6)}</p>
+      <small>本轮 A 均值 ${fmt(s.advantage_mean,6)} · 标准化分母 ${fmt(s.advantage_scale,6)}</small>`)+
+    panel('03　PPO 两个分支',table(['时点','log π','ratio','裁剪后','ratio × A','裁剪 × A','min 分支','平坦区','熵','价值误差²'],phases.map((p,i)=>{
+      const r=v[p];return r?[titles[i],...[r.log_prob,r.ratio,r.bounded_ratio,r.raw,r.clipped].map(x=>fmt(x,7)),esc(r.branch),r.flat?'是':'否',fmt(r.entropy),fmt(r.critic_loss)]:[titles[i],'未保存']
+    }))+`<p>ratio = exp(当前 log π − 旧 log π)，ε = ${c.clip_epsilon}。取较小乘积的负值，再减去 ${c.entropy_coef} × 熵。</p>`)+
+    panel('04　批次实际更新',b?table(['第 '+b.index+' 批 · '+b.size+' 条','本条对均值的贡献','整批损失','整批梯度范数'],['actor','critic'].map(k=>[k,fmt(b['sample_'+k+'_loss'],8),fmt(b[k+'_loss'],7),fmt(b[k+'_grad_norm'],6)]))+empty('所有样本共同更新共享权重。即使单条策略项进入平坦区，其概率仍可变化。'):empty('早停前未更新本条样本'))+
+    panel('05　合法候选 · '+acts.length+' 个，选中行高亮',table(['动作','初 logit','末 logit','轮初概率','批前','批后','轮末','差值'],acts,s.action_index))
+}
+function evaluation(){
+  const ev=data.evaluation
+  if(!ev)return empty()
+  if(ev.final)return panel('逐状态动态规划',table(['余牌','最优','访问','初始 π','训练后 π','精确 Vπ','V*','Critic'],ev.final.map((r,i)=>[r.n,esc(r.best),ev.visits[i],ev.initial[i].policy.map(x=>pct(x)).join(' / '),r.policy.map(x=>pct(x)).join(' / '),fmt(r.exact),r.optimal,fmt(r.critic)])))
+  const label=x=>esc(x.split('/').slice(-2).join('/'))
+  return panel('固定发牌 · 交换双方',table(['模型 A','模型 B','局数','胜率','95% 区间','团队收益','胜 12 / 13 / 14','负 12 / 13 / 14'],ev.map(r=>[label(r.a),label(r.b),r.games,pct(r.win_rate),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),...['win','loss'].map(k=>[2,3,4].map(i=>r.ranks[k+i]||0).join(' / '))])))+
+    empty('网络贪心出牌。按同一发牌的两次比赛成组重采样。小样本区间可能退化，不能据此推断真实胜率。')
+}
+function compare(other){
+  if(!other)return empty('需要至少两个实验')
+  const rows=[data,other], a=data.probe,b=other.probe
+  const keys=a&&b?Object.keys(a.final).sort((x,y)=>Math.abs(b.final[y]-a.final[y])-Math.abs(b.final[x]-a.final[x])):[]
+  return `<div class="row"><b class="positive">${esc(id)}</b> 对比 <select id="compare">${options(runs.filter(r=>r!==id).map(r=>[r,r]),compareId)}</select></div><p>按轮对齐曲线。比较前核对目标预算、实际决策和耗时。</p>`+
+    panel('训练预算',table(['实验','Actor','Critic','目标 / 轮','实际决策','总秒数'],rows.map((d,i)=>[esc(i?compareId:id),esc(d.config.actor.architecture),esc(d.config.critic.architecture),d.config.training.rollout_samples,d.metrics.at(-1)?.samples,fmt(d.metrics.reduce((a,x)=>a+x.performance.total_s,0),2)])))+
+    `<div class="grid">${chart('价值误差',...rows.map(d=>d.metrics.map(r=>r.ppo.critic_loss)))}${chart('采样收益',...rows.map(d=>d.metrics.map(r=>r.rollout.reward)))}</div>`+
+    panel('固定开局 · 种子 1000000000 · 打 2',table(['动作','当前模型','对比模型','差值'],keys.map(k=>[action(k),fmt(a.final[k],8),fmt(b.final[k],8),delta(a.final[k]-b.final[k])])))+
+    `<div class="grid">${rows.map(d=>panel('实验配置',`<pre>${esc(JSON.stringify(d.config,null,2))}</pre>`)).join('')}</div>`
+}
+async function show(p=page){
+  const req=++request
+  page=p
+  $('h1').textContent=pages[p]
+  $('#path').textContent=id+'　/　'+(data.config?.game==='take'?'七张牌':'单副掼蛋')
+  $('nav').innerHTML=pages.map((label,i)=>`<button class="${i===p?'active':''}" data-page="${i}"><i>${icons[i]}</i>${label}</button>`).join('')
+  let other=null
+  if(p===5&&compareId)other=await loadData(compareId)
+  if(req!==request)return
+  body.innerHTML=[overview,metrics,replay,inspector,evaluation,compare][p](other)
+  const tape=$('.tape'),current=$('.selected')
+  if(current&&tape)tape.scrollLeft=current.offsetLeft-tape.offsetLeft-tape.clientWidth/3
+}
+async function chooseGame(i){
+  index=i;turn=0;samples=[]
+  const g=game()
+  if(g)samples=await fetchJSON('/samples?id='+encodeURIComponent(id)+'&game='+g.game_id)
+  if(page===3)turn=samples[0]?.sample.history_end||0
+  await show()
+}
+async function load(name){
+  id=name
+  $('#run').value=id
+  data=await loadData(name)
+  round=data.metrics.length-1
+  compareId=runs.find(x=>x!==name)
+  seat='all'
+  await chooseGame(0)
+}
+async function start(){
+  runs=await fetchJSON('/runs')
+  if(!runs.length){body.innerHTML=empty('还没有实验。先运行 python -m guandan.train --config configs/take_cards.yaml');return}
+  const initial=id||new URLSearchParams(location.search).get('id')
+  $('#run').innerHTML=options(runs.map(r=>[r,r]),initial)
+  await load(runs.includes(initial)?initial:runs[0])
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button')
+  if(!b||b.disabled)return
+  if(b.id==='refresh'){await start();return}
+  if(b.dataset.page!=null){
+    if(+b.dataset.page===3&&!trace())turn=samples[0]?.sample.history_end||0
+    await show(+b.dataset.page)
+    window.scrollTo(0,0)
+    return
+  }
+  if(b.id==='prev')turn--
+  if(b.id==='next')turn++
+  if(b.dataset.turn!=null)turn=+b.dataset.turn
+  await show()
+})
+document.addEventListener('change',async e=>{
+  const k=e.target.id,v=e.target.value
+  if(k==='run')return load(v)
+  if(k==='game')return chooseGame(+v)
+  if(k==='seat')seat=v
+  if(k==='compare')compareId=v
+  if(k==='round')round=+v
+  if(k==='slider'||(k==='jump'&&v!==''))turn=+v
+  await show()
+})
+start().catch(e=>body.textContent=e.message)
