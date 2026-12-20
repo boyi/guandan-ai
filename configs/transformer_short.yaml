@@ -1,0 +1,30 @@
+game: guandan
+device: cpu
+dtype: float32
+seed: 42
+rounds: 2
+evaluation_games: 8
+environment: {num_envs: 8, rust_workers: 4, level: 2}
+actor: {architecture: transformer, embedding_dim: 128, num_layers: 4, num_heads: 4, ff_dim: 512, dropout: 0.0, max_sequence_length: 256}
+critic: {architecture: centralized_mlp, hidden_dims: [512, 256, 128]}
+training:
+  rollout_samples: 512
+  minibatch_samples: 512
+  ppo_epochs: 4
+  actor_lr: 0.0003
+  critic_lr: 0.0003
+  gamma: 1.0
+  gae_lambda: 0.95
+  clip_epsilon: 0.2
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  target_kl: 0.02
+  normalize_advantage: true
+  max_tokens: 32768
+  max_candidates: 32768
+self_play:
+  current_policy_ratio: 0.60
+  recent_opponent_ratio: 0.25
+  historical_opponent_ratio: 0.10
+  rule_agent_ratio: 0.05
+  checkpoint_interval_samples: 500000

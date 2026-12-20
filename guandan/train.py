@@ -122,6 +122,9 @@ def train(cfg, path, resume=None, rounds=None):
         (path/"config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
         state["initial"] = task.evaluate(models)
         atomic(path/"initial.pt", dict(actor=models[0].state_dict(), config=cfg))
+        # Match rollout randomness across critic ablations despite different parameter counts.
+        if cfg["game"] != "take":
+            torch.manual_seed(cfg["seed"])
     metadata = dict(start=datetime.now().isoformat(), git=git("rev-parse", "--verify", "HEAD") or None,
                     dirty=bool(git("status","--porcelain")), device=backend, platform=platform.platform(),
                     python=platform.python_version(), seed=cfg["seed"], deps={p: version(p) for p in
