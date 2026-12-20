@@ -28,7 +28,7 @@ function chart(name,values,other=[],digits=3) {
 }
 const pages=['实验概览','PPO 指标','对局回放','样本复算','模型评估','实验对比']
 const icons=['◫','⌁','♤','∑','◎','⇄']
-let runs=[], id, data, page=0, index=0, turn=0, seat='all', samples=[], compareId, round, request=0
+let runs=[], id, data, page=0, index=0, turn=0, seat='0', anchor=0, timer=null, samples=[], compareId, round, request=0
 const fetchJSON=async url=>{const r=await fetch(url);if(!r.ok)throw new Error('暂时无法加载实验');return r.json()}
 const loadData = name => fetchJSON('/data?id='+encodeURIComponent(name))
 const game = ()=>data.replay[index]
@@ -67,33 +67,197 @@ function metrics(){
     `<div class="grid">${pairs.map(([k,f])=>chart(k,rows.slice(0,round+1).map(x=>x.ppo[f]),[],6)).join('')}</div>`+
     panel('本轮明细',table(['字段','数值'],Object.entries(r.ppo).map(([k,v])=>[esc(k),esc(JSON.stringify(v))])))
 }
-function gameControls(){
-  return `<div class="line"><div class="row"><select id="game">${options(data.replay.map((g,i)=>[i,`第 ${g.iteration} 轮 · 第 ${g.game_id} 局`]),index)}</select>
-    <select id="jump"><option value="">定位已存样本</option>${options(samples.map(({sample:s})=>[s.history_end,`第 ${s.history_end+1} 手 · ${names[s.player_id]} 的第 ${s.step} 次决策`]),turn)}</select></div><span class="tag">${esc(data.metadata.rules)}</span></div>`
+function gameControls(viewpoint=""){
+  return `<div class="line"><div class="row"><select id="game" aria-label="选择对局">${options(data.replay.map((g,i)=>[i,`第 ${g.iteration} 轮 · 第 ${g.game_id} 局`]),index)}</select>
+    <select id="jump" aria-label="选择已存样本"><option value="">定位已存样本</option>${options(samples.map(({sample:s})=>[s.history_end,`第 ${s.history_end+1} 手 · ${names[s.player_id]} 的第 ${s.step} 次决策`]),turn)}</select>${viewpoint}</div><span class="tag">${esc(data.metadata.rules)}</span></div>`
 }
-function privateHands(g){
-  if(g.game==='take')return `<h2>桌面剩余 ${turn?g.history[turn-1].left:7} 张</h2>`
-  const hands=g.hands.map(h=>[...h])
-  g.history.slice(0,turn).forEach(e=>{
-    const raw=e.action_id.split(':')[2]
-    if(raw)raw.split(',').forEach(c=>hands[e.player][+c]--)
-  })
-  return hands.map((h,i)=>`<div class="hand"><div class="seat">${names[i]} · ${h.reduce((a,b)=>a+b,0)}</div>${seat==='all'||i===+seat?hand(h):'<span class="hidden">手牌不可见</span>'}</div>`).join('')
+function unpack(key){
+  const [kind, power, cards, wild] = key.split(':')
+  return {kind:+kind, power:+power, cards:cards ? cards.split(',').map(Number) : [],
+    wild:wild ? wild.split(',').map(Number) : []}
 }
+
+// The snapshot precedes the selected play. Only previous events reduce hands.
+// A trick ends after every other live player passes, including after a finish.
+function boardBefore(g, end){
+  const hands=g.hands.map(h=>h.slice())
+  const recent=Array(4).fill(null)
+  const finished=[]
+  let target=null, pending=0, wind=false
+  for(let i=0;i<end;i++){
+    const e=g.history[i]
+    const play=unpack(e.action_id)
+    recent[e.player]=play
+    if(play.kind){
+      for(const c of play.cards)hands[e.player][c]--
+      if(e.left[e.player]===0)finished.push(e.player)
+      target=e
+      wind=false
+      pending=e.left.filter((n,s)=>n>0 && s!==e.player).length
+    }else if(--pending===0){
+      wind=target.left[target.player]===0
+      target=null
+      recent.fill(null)
+    }
+  }
+  return {hands, recent, target, wind, finished}
+}
+
+function face(c, raised=false){
+  const joker=c>=52
+  const red=c===53 || (!joker && (c%4===1||c%4===2))
+  const rank=joker ? (c===53?'大':'小') : ranks[2+Math.floor(c/4)]
+  return `<span class="face${red?' red':''}${raised?' raised':''}" data-card="${c}" aria-label="${card(c)}">
+    <b>${rank}</b><i>${joker?'王':'♣♦♥♠'[c%4]}</i></span>`
+}
+
+function cardsInHand(counts, level, chosen=[]){
+  const selected=chosen.slice()
+  const cards=counts.flatMap((n,c)=>Array(n).fill(c))
+  const group=c=>{
+    if(c>=52)return 16+c-52
+    const rank=Math.floor(c/4)+2
+    return rank===level?15:rank
+  }
+  cards.sort((a,b)=>group(a)-group(b))
+  return cards.map(c=>{
+    const i=selected.indexOf(c)
+    if(i!==-1)selected.splice(i,1)
+    return face(c,i!==-1)
+  }).join('')
+}
+
+function declaration(play){
+  const k=play.kind
+  const type=k===8?play.cards.length+' 张炸弹':kinds[k]
+  return type+(play.wild.length?' · 配 '+play.wild.map(r=>ranks[r]).join('、'):'')
+}
+
+function playedCards(play){
+  if(!play.kind)return '<span class="pass">过牌</span>'
+  return `<div class="played-cards">${play.cards.map(c=>face(c)).join('')}</div>
+    <span class="declaration">${declaration(play)}</span>`
+}
+
+const positions=['south','east','north','west']
+const roles=['自己','下家','队友','上家']
+function playerSpot(g,board,offset){
+  const s=(anchor+offset)%4
+  const active=g.history[turn]?.player===s
+  const count=board.hands[s].reduce((a,b)=>a+b,0)
+  const terminal=turn===g.history.length
+  const place=(terminal?g.order:board.finished).indexOf(s)
+  const last=board.recent[s]
+  const showLast=last && !active && !terminal
+  const hidden=offset && seat!=='all' && count>0
+  const rank=terminal && place<0 ? '并列末位' : ['头游','二游','三游','末游'][place]
+  const state=rank ? rank+(count?' · '+count+' 张':'') : '余 '+count+' 张'
+  const current=active ? '<span class="acting">本手</span>' : ''
+  const name=names[s]
+  return `<div class="spot ${positions[offset]} ${offset%2?'rival':'ally'} ${active?'acting-now':''}" data-player="${name}">
+    <button class="identity" data-seat="${s}" title="切换到 ${name} 的视角" aria-label="切换到 ${name} 的视角，${roles[offset]}，${state}">
+      <span class="avatar">${name}</span>
+      <span class="player-info"><strong>${roles[offset]}${current}</strong>
+        <span class="remaining">${hidden?'<i class="hidden backs" aria-label="手牌不可见"></i>':''}${state}</span>
+      </span>
+    </button>
+    ${showLast?`<div class="previous-play${board.target?.player===s?' to-beat':''}" aria-label="${name} 本圈上次动作">${playedCards(last)}</div>`:''}
+  </div>`
+}
+
+function tableCenter(g,board){
+  const e=g.history[turn]
+  if(!e){
+    const winners=g.order[0]%2===anchor%2
+    return `<div class="center-play final"><small>本局结束</small><strong>${winners?'我方获胜':'对方获胜'}</strong>
+      <div>${g.order.map(s=>names[s]).join(' → ')}${g.order.length===2?'<br>另两席并列末位':''}</div></div>`
+  }
+  const play=unpack(e.action_id)
+  const target=board.target
+  const context=target?`待压 · ${names[target.player]} 的 ${declaration(unpack(target.action_id))}`
+    :board.wind?'接风领出':'自由领出'
+  return `<div class="center-play" aria-live="polite">
+    <div class="move-title">${names[e.player]}<span>·</span>${roles[(e.player-anchor+4)%4]}${play.kind?'出牌':''}</div>
+    ${playedCards(play)}
+    <div class="target">${context}</div>
+  </div>`
+}
+
+function cardTable(g){
+  const board=boardBefore(g,turn)
+  const e=g.history[turn]
+  const chosen=e?.player===anchor?unpack(e.action_id).cards:[]
+  const rack=cardsInHand(board.hands[anchor],g.level,chosen)
+  const others=seat==='all' ? panel('全知视角 · 其他三家手牌',[2,3,1].map(offset=>{
+    const s=(anchor+offset)%4
+    return `<div class="hand"><span class="seat">${names[s]} · ${roles[offset]}</span>${hand(board.hands[s])||'已出完'}</div>`
+  }).join('')):''
+  const table=`<section class="card-table" aria-label="以 ${names[anchor]} 为下方的四人牌桌">
+    <div class="table-facts"><span>级牌 <b>${ranks[g.level]}</b></span><span>${e?'第 '+(turn+1)+' 手':'终局'}</span></div>
+    <div class="table-mode">${seat==='all'?'全知 · 私牌公开':names[anchor]+' 视角'}<span>${e?'出牌前手牌':'剩余手牌'}</span></div>
+    <div class="arena">
+      ${[2,3,1,0].map(offset=>playerSpot(g,board,offset)).join('')}
+      ${tableCenter(g,board)}
+    </div>
+    <div class="rack" aria-label="${names[anchor]} 的手牌">${rack||'<span>手牌已出完</span>'}</div>
+  </section>`
+  return {table,others}
+}
+
+function takeTable(g){
+  const e=g.history[turn]
+  return `<div class="felt"><h2>桌面剩余 ${turn?g.history[turn-1].left:7} 张</h2>
+    ${e?names[e.player]+' · '+action(e.action_id):'取尽者 '+names[g.history.at(-1).player]}</div>`
+}
+
+function nextOwnTurn(){
+  return game().history.findIndex((e,i)=>i>turn&&e.player===anchor)
+}
+
 function replay(){
   const g=game()
   if(!g)return empty('暂无回放')
-  const e=g.history[turn], n=g.history.length
-  const order=g.order?.map(i=>names[i]).join(' → ')+(g.order?.length===2?' · 另两席并列末位':'')
-  return gameControls()+`<div class="felt"><div class="line"><h2>${e?'轮到 '+names[e.player]+' · 出牌前':'对局结束'}</h2>
-    ${g.hands?`<div class="row"><small>级牌 ${ranks[g.level]}</small><select id="seat">${options([['all','全知视角'],...[0,1,2,3].map(i=>[i,names[i]+' 的视角'])],seat)}</select></div>`:''}</div>
-    <small>${seat==='all'?'复盘专用 · 私牌全开':'私人手牌仅对本座位显示'}</small>${privateHands(g)}
-    <hr><small>${e?'本手公开动作':'最终名次'}</small><h2>${e?action(e.action_id):g.order?order:'取尽者 '+names[g.history.at(-1).player]}</h2></div>
-    <div class="row"><button id="prev" ${turn?'':'disabled'}>← 上一步</button><b>${Math.min(turn+1,n)} / ${n}</b><button id="next" ${e?'':'disabled'}>下一步 →</button>
-    <button class="primary" data-page="3" ${trace()?'':'disabled'}>${trace()?'复算此步 PPO →':'此步未保存更新'}</button></div>
-    <input aria-label="回放进度" type="range" min="0" max="${n}" value="${turn}" id="slider">`+
-    panel('公开出牌记录 · 点击定位',`<div class="tape">${g.history.map((h,i)=>`<button data-turn="${i}" class="${i===turn?'selected':''}">${i+1} · ${names[h.player]}<br>${action(h.action_id)}</button>`).join('')}</div>`)
+  const n=g.history.length
+  const poker=!!g.hands
+  const viewpoint=poker?`<select id="seat" aria-label="回放视角">
+    ${options([...[0,1,2,3].map(i=>[i,names[i]+' 的视角']),['all','全知视角']],seat)}
+    </select>`:''
+  const own=poker?`<button id="own" ${nextOwnTurn()<0?'disabled':''}>${names[anchor]} 的下一手</button>`:''
+  const events=g.history.slice(0,turn+1)
+  const {table,others}=poker?cardTable(g):{table:takeTable(g),others:''}
+  return gameControls(viewpoint)+table+
+    `<div class="line transport">
+      <div class="row">
+        <button id="prev" ${turn?'':'disabled'} aria-label="上一步">← 上一步</button>
+        <button id="play" ${turn===n?'disabled':''}>${timer?'Ⅱ 暂停':'▶ 播放'}</button>
+        <button id="next" ${turn<n?'':'disabled'} aria-label="下一步">下一步 →</button>
+        ${own}
+      </div>
+      <button class="primary" data-page="3" ${trace()?'':'disabled'}>${trace()?'复算此步 PPO →':'此步未保存更新'}</button>
+    </div>
+    <div class="row progress"><input aria-label="回放进度" type="range" min="0" max="${n}" value="${turn}" id="slider">
+      <b>${turn===n?'终局':turn+1+' / '+n}</b></div>`+others+
+    panel('公开出牌记录 · 点击定位',`<div class="tape">${events.map((h,i)=>`<button data-turn="${i}" class="${i===turn?'selected':''}">${i+1} · ${names[h.player]}<br>${action(h.action_id)}</button>`).join('')}</div>`)
 }
+
+function setSeat(value){
+  seat=String(value)
+  if(seat!=='all')anchor=Number(value)
+}
+
+function pause(){
+  clearInterval(timer)
+  timer=null
+}
+
+function togglePlay(){
+  if(timer){ pause();return }
+  timer=setInterval(()=>{
+    if(++turn>=game().history.length)pause()
+    show()
+  },1600)
+}
+
 function inspector(){
   const t=trace()
   if(!t)return gameControls()+empty('此步未采样。请选择已存样本。')
@@ -143,6 +307,7 @@ function compare(other){
 async function show(p=page){
   const req=++request
   page=p
+  document.querySelector('main').classList.toggle('is-replay',p===2)
   $('h1').textContent=pages[p]
   $('#path').textContent=id+'　/　'+(data.config?.game==='take'?'七张牌':'单副掼蛋')
   $('nav').innerHTML=pages.map((label,i)=>`<button class="${i===p?'active':''}" data-page="${i}"><i>${icons[i]}</i>${label}</button>`).join('')
@@ -150,13 +315,17 @@ async function show(p=page){
   if(p===5&&compareId)other=await loadData(compareId)
   if(req!==request)return
   body.innerHTML=[overview,metrics,replay,inspector,evaluation,compare][p](other)
-  const tape=$('.tape'),current=$('.selected')
-  if(current&&tape)tape.scrollLeft=current.offsetLeft-tape.offsetLeft-tape.clientWidth/3
+  const tape=$('.tape')
+  if(tape)tape.scrollLeft=tape.scrollWidth
 }
 async function chooseGame(i){
   index=i;turn=0;samples=[]
   const g=game()
-  if(g)samples=await fetchJSON('/samples?id='+encodeURIComponent(id)+'&game='+g.game_id)
+  if(g){
+    const records=await fetchJSON('/samples?id='+encodeURIComponent(id)+'&game='+g.game_id)
+    if(g!==game())return
+    samples=records
+  }
   if(page===3)turn=samples[0]?.sample.history_end||0
   await show()
 }
@@ -166,7 +335,7 @@ async function load(name){
   data=await loadData(name)
   round=data.metrics.length-1
   compareId=runs.find(x=>x!==name)
-  seat='all'
+  setSeat(data.replay[0]?.team??0)
   await chooseGame(0)
 }
 async function start(){
@@ -178,6 +347,8 @@ async function start(){
   const params=new URLSearchParams(location.search)
   const focus=Number(params.get('turn'))
   if(params.has('turn')&&game()&&Number.isInteger(focus)&&focus>=0&&focus<game().history.length){
+    const viewSeat=params.get('seat')?.toUpperCase()
+    if(viewSeat && [...names].includes(viewSeat))setSeat(names.indexOf(viewSeat))
     turn=focus
     await show(params.get('view')==='sample'?3:2)
   }
@@ -185,7 +356,23 @@ async function start(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button')
   if(!b||b.disabled)return
-  if(b.id==='refresh'){await start();return}
+  if(b.id==='play'){togglePlay();await show();return}
+  pause()
+  if(b.dataset.seat!=null)setSeat(b.dataset.seat)
+  if(b.id==='own')turn=nextOwnTurn()
+  if(b.id==='refresh'){
+    const previous=game()?.game_id, position=turn, view=seat, base=anchor
+    await start()
+    const i=data?.replay.findIndex(g=>g.game_id===previous)
+    if(i>=0){
+      if(i!==index)await chooseGame(i)
+      anchor=base
+      setSeat(view)
+      turn=Math.min(position,game().history.length)
+      await show()
+    }
+    return
+  }
   if(b.dataset.page!=null){
     if(+b.dataset.page===3&&!trace())turn=samples[0]?.sample.history_end||0
     await show(+b.dataset.page)
@@ -198,13 +385,28 @@ document.addEventListener('click',async e=>{
   await show()
 })
 document.addEventListener('change',async e=>{
+  pause()
   const k=e.target.id,v=e.target.value
   if(k==='run')return load(v)
   if(k==='game')return chooseGame(+v)
-  if(k==='seat')seat=v
+  if(k==='seat')setSeat(v)
   if(k==='compare')compareId=v
   if(k==='round')round=+v
   if(k==='slider'||(k==='jump'&&v!==''))turn=+v
   await show()
+})
+document.addEventListener('keydown',e=>{
+  if(page!==2||!data||!game()||e.altKey||e.metaKey||e.ctrlKey||e.target.matches('input,select'))return
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+  e.preventDefault()
+  pause()
+  turn=Math.max(0,Math.min(game().history.length,turn+(e.key==='ArrowRight'?1:-1)))
+  show()
+})
+document.addEventListener('pointerdown',e=>{
+  if(e.target.matches('#slider,#game,#seat,#jump')&&timer){
+    pause()
+    $('#play').textContent='▶ 播放'
+  }
 })
 start().catch(e=>body.textContent=e.message)
