@@ -6,6 +6,7 @@ from pathlib import Path
 
 import torch
 
+from guandan.algorithms.dmc import MonteCarloQ
 from guandan.algorithms.ppo import actor_inputs, distribution
 from guandan.envs.guandan_env import GuandanEnv
 from guandan.evaluate import load_actor
@@ -56,7 +57,13 @@ def compare(row, paths):
     policies = {}
     for path in paths:
         actor = load_actor(path)
-        prob = distribution(*actor(actor_inputs([row]))).probs[0].tolist()
+        scores, mask = actor(actor_inputs([row]))
+        probs = (
+            actor.probabilities(scores, mask)
+            if isinstance(actor, MonteCarloQ)
+            else distribution(scores, mask).probs
+        )
+        prob = probs[0].tolist()
         policies[str(path)] = dict(zip(row["legal_actions"], prob))
     return policies
 

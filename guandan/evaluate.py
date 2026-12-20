@@ -10,6 +10,7 @@ import numpy as np
 import torch
 
 from guandan._engine import Batch
+from guandan.algorithms.dmc import MonteCarloQ
 from guandan.algorithms.ppo import actor_inputs
 from guandan.models.history import EventStream
 from guandan.agents.fixed import choose
@@ -19,7 +20,10 @@ from guandan.models.cards import CardActor, decision
 
 def load_actor(path, backend="cpu"):
     data = torch.load(path, map_location="cpu", weights_only=False)
-    actor = CardActor(data["config"]["actor"])
+    cfg = data["config"]
+    actor = (
+        MonteCarloQ(cfg) if cfg.get("algorithm") == "dmc" else CardActor(cfg["actor"])
+    )
     actor.load_state_dict(data["actor"] if "actor" in data else data["models"][0])
     return actor.to(backend).eval()
 
@@ -59,7 +63,13 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False):
                 logits, mask = agents[side](actor_inputs(batch))
                 masked = logits.masked_fill(~mask, -torch.inf)
                 if sample:
-                    for i, p in zip(ix, masked.softmax(-1).tolist()):
+                    net = agents[side]
+                    probs = (
+                        net.probabilities(logits, mask)
+                        if isinstance(net, MonteCarloQ)
+                        else masked.softmax(-1)
+                    )
+                    for i, p in zip(ix, probs.tolist()):
                         picks[i] = rngs[i][side].choices(range(len(p)), weights=p)[0]
                 else:
                     for i, choice in zip(ix, masked.argmax(-1).tolist()):
@@ -125,8 +135,11 @@ def summarize(path, cfg, state):
     ]
     elapsed = sum(r["performance"]["total_s"] for r in records)
     with (path / "report.md").open("w") as f:
+        method = (
+            "DMC" if cfg.get("algorithm") == "dmc" else cfg["critic"]["architecture"]
+        )
         print(
-            f"# {path.name} · {cfg['actor']['architecture']} / {cfg['critic']['architecture']}\n",
+            f"# {path.name} · {cfg['actor']['architecture']} / {method}\n",
             file=f,
         )
         print(

@@ -99,7 +99,23 @@ def report(path, before, after, visits):
         )
 
 
-def train(cfg, path, resume=None, rounds=None):
+def train(cfg, path, resume=None, rounds=None, target_samples=None):
+    if target_samples is not None and target_samples <= (resume or {}).get(
+        "samples", 0
+    ):
+        raise ValueError("target_samples must exceed the current sample count")
+    algorithm = cfg.get("algorithm", "ppo")
+    if algorithm not in ("ppo", "dmc") or (
+        algorithm == "dmc" and cfg["game"] != "guandan"
+    ):
+        raise ValueError("unsupported algorithm for this game")
+    if resume and algorithm != resume["config"].get("algorithm", "ppo"):
+        raise ValueError("cannot switch algorithms on resume")
+    if algorithm == "dmc":
+        from guandan.algorithms import dmc
+
+        if cfg["training"]["epochs"] < 1 or cfg["training"]["minibatch_samples"] < 1:
+            raise ValueError("empty Monte Carlo update")
     if cfg["game"] not in {"take", "guandan"}:
         raise ValueError("unknown environment")
     if (
@@ -161,6 +177,7 @@ def train(cfg, path, resume=None, rounds=None):
         rules="take-v1" if cfg["game"] == "take" else "gd-single-A",
         encoding="v1",
         resumed_at=state["iteration"],
+        target_samples=target_samples,
     )
     if resume and (path / "metadata.json").is_file():
         original = json.loads((path / "metadata.json").read_text())
@@ -176,9 +193,17 @@ def train(cfg, path, resume=None, rounds=None):
             cfg, models, state["iteration"], state["games"], state["pool"]
         )
         t1 = tick()
-        advantages(rows, hp["gamma"], hp["gae_lambda"], hp["normalize_advantage"])
+        if algorithm == "dmc":
+            dmc.targets(rows)
+        else:
+            advantages(rows, hp["gamma"], hp["gae_lambda"], hp["normalize_advantage"])
         t2 = tick()
-        metrics, traces = update(rows, models, opts, hp)
+        if algorithm == "dmc":
+            metrics, traces = dmc.update(rows, models, opts, hp), []
+            status = f"Q_MSE={metrics['q_loss']:.5f}"
+        else:
+            metrics, traces = update(rows, models, opts, hp)
+            status = f"KL={metrics['kl']:.5f}"
         t3 = tick()
         state["iteration"] += 1
         state["samples"] += len(rows)
@@ -186,13 +211,13 @@ def train(cfg, path, resume=None, rounds=None):
         i, samples = state["iteration"], state["samples"]
         speed = dict(
             rollout_s=t1 - t0,
-            gae_s=t2 - t1,
             update_s=t3 - t2,
             total_s=t3 - t0,
             decisions_s=len(rows) / (t3 - t0),
             games_s=game["games"] / (t3 - t0),
             max_rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         )
+        speed["returns_s" if algorithm == "dmc" else "gae_s"] = t2 - t1
         if backend == "mps":
             speed.update(
                 mps_bytes=torch.mps.current_allocated_memory(),
@@ -206,11 +231,12 @@ def train(cfg, path, resume=None, rounds=None):
             iteration=i,
             samples=samples,
             new=len(rows),
-            ppo=metrics,
             performance=speed,
-            value=diagnostics(rows),
             rollout=game,
         )
+        result[algorithm] = metrics
+        if algorithm == "ppo":
+            result["value"] = diagnostics(rows)
         dump(path / "metrics.jsonl", result, True)
         dump(path / "replay.jsonl", dict(iteration=i, **replay), True)
         for trace in traces:
@@ -234,9 +260,11 @@ def train(cfg, path, resume=None, rounds=None):
         dump(path / "metadata.json", metadata)
         print(
             f"{path} round={i} samples={samples} speed={speed['decisions_s']:.0f}/s "
-            f"KL={metrics['kl']:.5f} reward={game['reward']:.4f}",
+            f"{status} reward={game['reward']:.4f}",
             flush=True,
         )
+        if target_samples is not None and samples >= target_samples:
+            break
     writer.close()
     atomic(
         path / "actor.pt", dict(actor=models[0].state_dict(), config=cfg, encoding="v1")
@@ -262,6 +290,11 @@ def main():
     src.add_argument("--resume", type=Path)
     p.add_argument("--out", type=Path)
     p.add_argument("--rounds", type=int)
+    p.add_argument(
+        "--target-samples",
+        type=int,
+        help="Stop after the round reaching this cumulative decision count",
+    )
     args = p.parse_args()
     saved = (
         torch.load(args.resume, map_location="cpu", weights_only=False)
@@ -284,7 +317,7 @@ def main():
     ):
         p.error("resume into the source experiment or a new directory")
     cfg["rounds"] = args.rounds or (1 if saved else cfg["rounds"])
-    train(cfg, path, saved)
+    train(cfg, path, saved, target_samples=args.target_samples)
 
 
 if __name__ == "__main__":

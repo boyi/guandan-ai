@@ -13,6 +13,7 @@ from guandan.models.history import EventStream
 from guandan.evaluate import load_actor
 from guandan.training.opponent_pool import select, snapshot as snapshot
 from guandan.agents.fixed import choose
+from guandan.algorithms.dmc import MonteCarloQ, ranked_values
 from guandan.algorithms.ppo import actor_inputs, distribution
 from guandan.envs.guandan_env import parse
 from guandan.models.base import ValueNet
@@ -20,6 +21,8 @@ from guandan.models.cards import CardActor, GLOBAL, OBS, decision
 
 
 def build(cfg):
+    if cfg.get("algorithm") == "dmc":
+        return (MonteCarloQ(cfg),)
     central = cfg["critic"]["architecture"] == "centralized_mlp"
     return CardActor(cfg["actor"]), ValueNet(
         GLOBAL if central else OBS, cfg["critic"]["hidden_dims"], central
@@ -43,7 +46,8 @@ def settle(tracks, rewards):
 @torch.no_grad()
 def collect(cfg, models, version, offset, pool):
     env = cfg["environment"]
-    actor, critic = models
+    actor = models[0]
+    critic = models[1] if len(models) == 2 else None
     rows, lengths, rewards, opponents = [], [], [], Counter()
     wins = doubles = passes = bombs = choices = empty = 0
     inference = enumeration = 0.0
@@ -99,17 +103,33 @@ def collect(cfg, models, version, offset, pool):
             for who, indices in requests.items():
                 batch = [decision(views[i], histories[i]) for i in indices]
                 t = time.perf_counter()
-                pi = distribution(
-                    *(actor if who == "current" else frozen[who])(actor_inputs(batch))
-                )
+                net = actor if who == "current" else frozen[who]
+                scores, mask = net(actor_inputs(batch))
+                if isinstance(net, MonteCarloQ):
+                    pi = torch.distributions.Categorical(
+                        probs=net.probabilities(scores, mask)
+                    )
+                else:
+                    pi = distribution(scores, mask)
                 action = pi.sample()
+                if (
+                    isinstance(net, MonteCarloQ)
+                    and indices[0] == 0
+                    and ids[0] == replay["game_id"]
+                ):
+                    replay.setdefault("q_values", {})[str(len(histories[0]))] = (
+                        ranked_values(views[0]["legal"], scores[0], action[0].item())
+                    )
                 if who != "current":
                     for i, a in zip(indices, action.tolist()):
                         picks[i] = a
                     inference += time.perf_counter() - t
                     continue
                 logps = pi.log_prob(action).tolist()
-                values = critic(batch).tolist()
+                if critic is None:
+                    values = scores.gather(1, action[:, None]).flatten().tolist()
+                else:
+                    values = critic(batch).tolist()
                 for i, sample, a, logp, value in zip(
                     indices, batch, action.tolist(), logps, values
                 ):
@@ -122,11 +142,11 @@ def collect(cfg, models, version, offset, pool):
                         action_id=sample["legal_actions"][a],
                         action_index=a,
                         old_log_prob=logp,
-                        old_value=value,
                         reward=0.0,
                         terminated=False,
                         truncated=False,
                     )
+                    sample["old_q" if critic is None else "old_value"] = value
                     track.append(sample)
                 inference += time.perf_counter() - t
             games.step(picks)
