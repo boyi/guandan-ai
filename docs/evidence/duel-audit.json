@@ -1,0 +1,99 @@
+{
+  "DUEL-ALL-001": {
+    "games": 416,
+    "seed": 1001200000,
+    "checked_models": true,
+    "teams": {
+      "DMC": {
+        "turns": 20068,
+        "can_finish": 685,
+        "missed": 36,
+        "missed_first": 13,
+        "wins": 232,
+        "doubles": 133,
+        "missed_double": 12,
+        "without_2H_can_finish": 640,
+        "without_2H_missed": 35,
+        "with_2H_can_finish": 13,
+        "with_2H_missed": 0
+      },
+      "MAPPO": {
+        "turns": 20166,
+        "can_finish": 517,
+        "missed": 97,
+        "without_2H_can_finish": 293,
+        "without_2H_missed": 7,
+        "missed_first": 40,
+        "with_2H_can_finish": 168,
+        "with_2H_missed": 89,
+        "missed_double": 12,
+        "wins": 184,
+        "doubles": 46,
+        "suit_controls": 63,
+        "original_finish_prob": 0.6827006110126029,
+        "swapped_finish_prob": 0.9669928579309667
+      }
+    }
+  },
+  "CHECK-ALL-001": {
+    "games": 1664,
+    "seed": 1002100000,
+    "checked_models": true,
+    "teams": {
+      "MAPPO": {
+        "turns": 79381,
+        "can_finish": 1899,
+        "missed": 280,
+        "with_2H_can_finish": 514,
+        "with_2H_missed": 234,
+        "suit_controls": 234,
+        "original_finish_prob": 0.7565232024927487,
+        "swapped_finish_prob": 0.962860375340296,
+        "without_2H_can_finish": 1175,
+        "without_2H_missed": 33,
+        "missed_first": 103,
+        "wins": 756,
+        "doubles": 225,
+        "missed_double": 44
+      },
+      "DMC": {
+        "turns": 79363,
+        "can_finish": 2760,
+        "missed": 156,
+        "missed_first": 68,
+        "wins": 908,
+        "doubles": 544,
+        "without_2H_can_finish": 2588,
+        "without_2H_missed": 149,
+        "missed_double": 44,
+        "with_2H_can_finish": 33,
+        "with_2H_missed": 0
+      }
+    }
+  },
+  "CHECK-TWO-001": {
+    "games": 1024,
+    "seed": 1002200000,
+    "checked_models": true,
+    "teams": {
+      "MAPPO": {
+        "turns": 45166,
+        "can_finish": 1633,
+        "missed": 51,
+        "missed_first": 42,
+        "missed_double": 6,
+        "wins": 654,
+        "doubles": 335
+      },
+      "DMC": {
+        "turns": 46194,
+        "can_finish": 1088,
+        "missed": 46,
+        "missed_first": 24,
+        "wins": 370,
+        "doubles": 113,
+        "missed_double": 7
+      }
+    }
+  }
+}

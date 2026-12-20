@@ -5,6 +5,7 @@ import pytest
 import torch
 import yaml
 
+from guandan._engine import actions
 from guandan.algorithms import dmc
 from guandan.algorithms.ppo import actor_inputs
 from guandan.compare import compare, reconstruct
@@ -15,6 +16,7 @@ from guandan.evaluate import load_actor, match
 from guandan.models.cards import decision
 from guandan.train import train
 from guandan.training.self_play import build, collect
+from scripts.audit_duel import audit, suit_controls
 
 
 def config():
@@ -109,6 +111,12 @@ def test_training_resume_and_mixed_duel(tmp_path):
     result = duel(model, other, out, games=4, names=["DMC", "MAPPO"])
     assert result == match(model, other, 4, seed=result["seed"])
     assert data(out)["evaluation"] == [result]
+    checked = audit(out, (model, other))
+    assert checked["teams"]["DMC"]["wins"] == 4 * result["win_rate"]
+    reverse = match(other, model, 4, seed=result["seed"])
+    assert reverse["paired_rewards"] == [
+        [-second, -first] for first, second in result["paired_rewards"]
+    ]
     games = [
         json.loads(line) for line in (out / "replay.jsonl").read_text().splitlines()
     ]
@@ -137,3 +145,45 @@ def test_training_resume_and_mixed_duel(tmp_path):
         compare(row, [other], q_values=True)
     with pytest.raises(ValueError):
         duel(model, other, tmp_path / "bad", games=3)
+
+
+def test_duel_audit_rejects_mislabeled_results(tmp_path):
+    root = tmp_path / "audit"
+    result = duel("rule", "random", root, games=26, level="all")
+    checked = audit(root)
+    assert sum(t["wins"] for t in checked["teams"].values()) == 26
+    path = root / "replay.jsonl"
+    lines = path.read_text().splitlines()
+    game = json.loads(lines[1])
+    for key, value, error in [
+        ("team", 0, "pair"),
+        ("rewards", [0] * 4, "rewards"),
+        ("order", game["order"][::-1], "order"),
+    ]:
+        changed = lines.copy()
+        changed[1] = json.dumps({**game, key: value})
+        path.write_text("\n".join(changed) + "\n")
+        with pytest.raises(ValueError, match=error):
+            audit(root)
+    path.write_text("\n".join(lines) + "\n")
+    result["by_level"]["14"]["doubles"] += 1
+    (root / "evaluation.json").write_text(json.dumps([result]))
+    with pytest.raises(ValueError, match="level results"):
+        audit(root)
+
+
+def test_ordinary_heart_two_control_preserves_choices():
+    # With diamonds and hearts in hand and both clubs played, only spades fit.
+    obs = dict(
+        level=12, hand=[0, 1, 1, 0] + [0] * 50, played=[2, 1, 1, 1] + [0] * 50, top=None
+    )
+    moves = actions([1, 2], 12)
+    ((control, legal),) = suit_controls(obs, moves)
+    assert control["hand"][:4] == [0, 1, 0, 1] and obs["hand"][:4] == [0, 1, 1, 0]
+    assert legal == actions([1, 3], 12) and len(legal) == len(moves) == 3
+    assert not list(suit_controls(dict(obs, level=2), actions([1, 2], 2)))
+    # This replacement would turn an ordinary straight into a straight flush.
+    hand = [2, 7, 11, 15, 19]
+    obs["played"][1] = 2
+    obs["hand"] = [hand.count(c) for c in range(54)]
+    assert not list(suit_controls(obs, actions(hand, 12)))
