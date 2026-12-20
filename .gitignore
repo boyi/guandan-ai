@@ -1,0 +1,15 @@
+.venv/
+.env311/
+__pycache__/
+*.py[cod]
+*.so
+*.dylib
+*.egg-info/
+.pytest_cache/
+.DS_Store
+target/
+experiments/
+checkpoints/
+logs/
+*.pt
+events.out.*

@@ -1,0 +1,20 @@
+game: take
+device: cpu
+dtype: float32
+seed: 42
+rounds: 24
+actor: {architecture: take, embedding_dim: 32}
+critic: {architecture: local, hidden_dims: [32]}
+training:
+  rollout_samples: 512
+  minibatch_samples: 256
+  ppo_epochs: 4
+  actor_lr: 0.008
+  critic_lr: 0.008
+  gamma: 1.0
+  gae_lambda: 0.95
+  clip_epsilon: 0.2
+  entropy_coef: 0.01
+  max_grad_norm: 0.5
+  target_kl: 0.02
+  normalize_advantage: true
