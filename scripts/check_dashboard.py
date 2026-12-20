@@ -31,6 +31,7 @@ with sync_playwright() as p:
     assert page.locator(".hidden").count() == 3
     page.locator("#next").click()
     page.locator("#prev").click()
+    page.locator("#jump").select_option("4")
     page.screenshot(path="/private/tmp/gd-replay.png")
     page.locator(".primary").click()
     page.locator("tr.mark").wait_for()
@@ -38,6 +39,8 @@ with sync_playwright() as p:
     assert "TD 误差" in page.locator("#body").inner_text()
     show(4)
     page.locator("tbody tr").first.wait_for()
+    if sys.argv[1] == "EXP-006":
+        page.get_by_text("追加评估", exact=False).wait_for()
     show(5)
     page.locator("#compare").wait_for()
     page.locator("#compare").select_option("EXP-004")
@@ -52,6 +55,11 @@ with sync_playwright() as p:
     page.locator("#run").select_option("EXP-001")
     show(4)
     page.get_by_text("逐状态动态规划").wait_for()
+    page.goto(
+        f"http://127.0.0.1:{server.server_port}/?id={sys.argv[1]}&turn=4&view=sample"
+    )
+    page.locator("tr.mark").wait_for()
+    assert "第 2 次决策" in page.locator("#body").inner_text()
     browser.close()
 server.shutdown()
 assert not errors, errors

@@ -126,8 +126,9 @@ function evaluation(){
   if(!ev)return empty()
   if(ev.final)return panel('逐状态动态规划',table(['余牌','最优','访问','初始 π','训练后 π','精确 Vπ','V*','Critic'],ev.final.map((r,i)=>[r.n,esc(r.best),ev.visits[i],ev.initial[i].policy.map(x=>pct(x)).join(' / '),r.policy.map(x=>pct(x)).join(' / '),fmt(r.exact),r.optimal,fmt(r.critic)])))
   const label=x=>esc(x.split('/').slice(-2).join('/'))
-  return panel('固定发牌 · 交换双方',table(['模型 A','模型 B','局数','胜率','95% 区间','团队收益','胜 12 / 13 / 14','负 12 / 13 / 14'],ev.map(r=>[label(r.a),label(r.b),r.games,pct(r.win_rate),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),...['win','loss'].map(k=>[2,3,4].map(i=>r.ranks[k+i]||0).join(' / '))])))+
-    empty('网络贪心出牌。按同一发牌的两次比赛成组重采样。小样本区间可能退化，不能据此推断真实胜率。')
+  const detail = data.diagnostic.length ? panel('追加评估 · 可压牌时的选择',table(['模型 A','模型 B','选择','局数','胜率','平均收益','可压次数','主动过牌率'],data.diagnostic.map(r=>[label(r.a),label(r.b),r.policy==='sample'?'采样':'贪心',r.games,pct(r.win_rate,2),fmt(r.reward),r.can_beat[0],pct(r.optional_pass_rate[0],2)]))) : ''
+  return detail+panel('固定发牌 · 交换双方',table(['模型 A','模型 B','局数','胜率','95% 区间','团队收益','胜 12 / 13 / 14','负 12 / 13 / 14'],ev.map(r=>[label(r.a),label(r.b),r.games,pct(r.win_rate),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),...['win','loss'].map(k=>[2,3,4].map(i=>r.ranks[k+i]||0).join(' / '))])))+
+    empty('固定发牌表使用贪心策略。按同一发牌的两次比赛成组重采样。小样本区间可能退化，不能据此推断真实胜率。')
 }
 function compare(other){
   if(!other)return empty('需要至少两个实验')
@@ -174,6 +175,12 @@ async function start(){
   const initial=id||new URLSearchParams(location.search).get('id')
   $('#run').innerHTML=options(runs.map(r=>[r,r]),initial)
   await load(runs.includes(initial)?initial:runs[0])
+  const params=new URLSearchParams(location.search)
+  const focus=Number(params.get('turn'))
+  if(params.has('turn')&&game()&&Number.isInteger(focus)&&focus>=0&&focus<game().history.length){
+    turn=focus
+    await show(params.get('view')==='sample'?3:2)
+  }
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button')

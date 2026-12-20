@@ -46,7 +46,7 @@ def data(root):
                 if name == "config"
                 else json.loads(file.read_text())
             )
-    for name in ("metrics", "replay"):
+    for name in ("metrics", "replay", "diagnostic"):
         result[name] = records(root, name + ".jsonl")
     return result
 

@@ -13,3 +13,5 @@ checkpoints/
 logs/
 *.pt
 events.out.*
+.ruff_cache/
+failed-seed.json

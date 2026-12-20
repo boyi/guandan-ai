@@ -1,0 +1,17 @@
+{
+  "swap_start": "total = 13312.00M  used = 11851.81M  free = 1460.19M  (encrypted)",
+  "swap_end": "total = 13312.00M  used = 11851.81M  free = 1460.19M  (encrypted)",
+  "rounds": [
+    {
+      "n": 16410,
+      "backward_s": 4.393874413333833,
+      "rollout_s": 12.590976875013439,
+      "gae_s": 0.01336174999596551,
+      "update_s": 11.497684959002072,
+      "total_s": 24.102023584011476,
+      "decisions_s": 680.8556942449379,
+      "games_s": 5.310757395694823,
+      "max_rss": 1111015424
+    }
+  ]
+}

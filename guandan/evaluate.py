@@ -25,16 +25,20 @@ def load_actor(path, backend="cpu"):
 
 
 @torch.no_grad()
-def match(a, b, games, level=2, seed=1_000_000_000):
+def match(a, b, games, level=2, seed=1_000_000_000, sample=False):
     if games < 2 or games % 2:
         raise ValueError("games must be even")
     agents = [k if str(k) in ("random", "rule") else load_actor(k) for k in (a, b)]
     ranks = Counter()
     rewards = []
+    follow = [0, 0]
+    pass_count = [0, 0]
     for begin in range(0, games, 64):
         ns = range(begin, min(begin + 64, games))
         seeds = [seed + i // 2 for i in ns]
-        rngs = [random.Random(j) for j in seeds]
+        rngs = [
+            [random.Random(j + (1 - side) * 2**32) for side in range(2)] for j in seeds
+        ]
         env = Batch(seeds, level, [i // 2 % 4 for i in ns], 4)
         histories = [EventStream() for _ in ns]
         while True:
@@ -47,22 +51,29 @@ def match(a, b, games, level=2, seed=1_000_000_000):
                     continue
                 side = (v["turn"] + i) % 2
                 if isinstance(agents[side], str):
-                    picks[i] = choose(agents[side], v["legal"], rngs[i])
+                    picks[i] = choose(agents[side], v["legal"], rngs[i][side])
                 else:
                     requests[side].append(i)
             for side, ix in requests.items():
                 batch = [decision(views[i], histories[i]) for i in ix]
                 logits, mask = agents[side](actor_inputs(batch))
-                for i, choice in zip(
-                    ix, logits.masked_fill(~mask, -torch.inf).argmax(-1).tolist()
-                ):
-                    picks[i] = choice
+                masked = logits.masked_fill(~mask, -torch.inf)
+                if sample:
+                    for i, p in zip(ix, masked.softmax(-1).tolist()):
+                        picks[i] = rngs[i][side].choices(range(len(p)), weights=p)[0]
+                else:
+                    for i, choice in zip(ix, masked.argmax(-1).tolist()):
+                        picks[i] = choice
             env.step(picks)
             for i, j in enumerate(picks):
                 if j < 0:
                     continue
                 v = views[i]
                 key = v["legal"][j]
+                if v["top"] is not None and len(v["legal"]) > 1:
+                    side = (v["turn"] + i) % 2
+                    follow[side] += 1
+                    pass_count[side] += parse(key)[0] == 0
                 left = v["left"].copy()
                 left[v["turn"]] -= len(parse(key)[2])
                 histories[i].append(dict(player=v["turn"], action_id=key, left=left))
@@ -82,7 +93,10 @@ def match(a, b, games, level=2, seed=1_000_000_000):
         games=games,
         deals=len(units),
         seed=seed,
-        policy="greedy",
+        policy="sample" if sample else "greedy",
+        can_beat=follow,
+        optional_pass=pass_count,
+        optional_pass_rate=[p / n if n else None for p, n in zip(pass_count, follow)],
         win_rate=units.mean(),
         reward=matrix.mean(),
         ranks=dict(ranks),
@@ -139,5 +153,13 @@ if __name__ == "__main__":
     p.add_argument("--agent-b", required=True)
     p.add_argument("--games", type=int, default=100)
     p.add_argument("--level", type=int, default=2)
+    p.add_argument("--sample", action="store_true")
     args = p.parse_args()
-    print(json.dumps(match(args.agent_a, args.agent_b, args.games, args.level)))
+    torch.set_num_threads(2)
+    print(
+        json.dumps(
+            match(
+                args.agent_a, args.agent_b, args.games, args.level, sample=args.sample
+            )
+        )
+    )
