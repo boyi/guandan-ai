@@ -53,19 +53,21 @@ def reconstruct(replay, end, sample=None):
 
 
 @torch.no_grad()
-def compare(row, paths):
-    policies = {}
+def compare(row, paths, *, q_values=False):
+    predictions = {}
     for path in paths:
         actor = load_actor(path)
         scores, mask = actor(actor_inputs([row]))
-        probs = (
-            actor.probabilities(scores, mask)
-            if isinstance(actor, MonteCarloQ)
-            else distribution(scores, mask).probs
-        )
-        prob = probs[0].tolist()
-        policies[str(path)] = dict(zip(row["legal_actions"], prob))
-    return policies
+        if q_values:
+            if not isinstance(actor, MonteCarloQ):
+                raise ValueError("Q estimates require DMC weights")
+            values = scores
+        elif isinstance(actor, MonteCarloQ):
+            values = actor.probabilities(scores, mask)
+        else:
+            values = distribution(scores, mask).probs
+        predictions[str(path)] = dict(zip(row["legal_actions"], values[0].tolist()))
+    return predictions
 
 
 def probe(root):
@@ -90,9 +92,14 @@ if __name__ == "__main__":
     p.add_argument("--game", type=int, default=1)
     p.add_argument("--history-end", type=int, default=0)
     p.add_argument("--actors", type=Path, nargs="+", required=True)
+    p.add_argument(
+        "--q-values",
+        action="store_true",
+        help="Show DMC action values instead of sampling probabilities",
+    )
     a = p.parse_args()
     replay = next(
         g for g in read(a.experiment / "replay.jsonl") if g["game_id"] == a.game
     )
     row = reconstruct(replay, a.history_end)
-    print(json.dumps(compare(row, a.actors)))
+    print(json.dumps(compare(row, a.actors, q_values=a.q_values)))

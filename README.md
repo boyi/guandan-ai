@@ -58,8 +58,23 @@ python -m guandan.dashboard
 |transformer_short.yaml|4 层、128 维，8 桌短训练|
 |transformer_mappo.yaml|64 桌、4 个 Rust 线程，每轮至少 16384 个有效决策|
 |pool_short.yaml|仅为测试将快照间隔从 50 万缩为 1000|
+|dmc.yaml|深度蒙特卡洛，使用 MLP 估计每个动作的团队收益，按局结算|
 
 默认使用 float32。device 支持 auto、cpu、mps、cuda。根据 [M3 实测](docs/EXPERIMENTS.md)，auto 优先 CUDA，无 CUDA 时用 CPU，显式 mps 可复测。未验证 CUDA。完整局有超额采样，固定对战才用于判断棋力。
+
+## DMC 和 MAPPO 对战
+
+本机可直接打开[比赛成绩与逐局回放](http://127.0.0.1:8765/?id=DUEL-001)。点击某一组的两局，或在牌桌上点“同牌换边”。A、C 是搭档，B、D 是搭档，牌桌上方显示座位对应的模型。切到正在出牌的 DMC 座位，可以看到它给候选动作估出的团队得分。切换到其他座位时隐藏这组估值。
+
+下面的命令会新建训练和比赛目录。使用已有模型只需运行第二条。将 SCALE-001 路径换成本地的 MAPPO 权重即可更换对手。
+
+```bash
+python -m guandan.train --config configs/dmc.yaml --out experiments/DMC-NEW --target-samples 2408853
+python -m guandan.duel --agent-a experiments/DMC-NEW/actor.pt --agent-b experiments/SCALE-001/actor.pt --names DMC MAPPO --games 512 --seed 1000030000 --out experiments/DUEL-NEW
+python -m guandan.compare --experiment experiments/DUEL-NEW --game 1 --history-end 0 --actors experiments/DMC-NEW/actor.pt --q-values
+```
+
+训练在达到累计决策目标的轮末或轮数上限时结束，恢复训练时可重新指定目标。`duel` 采用贪心出牌，含每一局的真实回放与分组胜率区间。回放链接可指定局号、从 0 开始的动作下标和座位，例如[第二局 B 的第 1 次决策](http://127.0.0.1:8765/?id=DUEL-001&game=2&turn=1&seat=B)。`compare --q-values` 返回全部合法动作的 DMC 估值。省略该参数则返回训练时的采样概率。
 
 ## 评估与性能
 

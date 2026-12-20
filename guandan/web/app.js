@@ -32,6 +32,9 @@ let runs=[], id, data, page=0, index=0, turn=0, seat='0', anchor=0, timer=null, 
 const fetchJSON=async url=>{const r=await fetch(url);if(!r.ok)throw new Error('暂时无法加载实验');return r.json()}
 const loadData = name => fetchJSON('/data?id='+encodeURIComponent(name))
 const game = ()=>data.replay[index]
+const isDmc = d=>d.config?.algorithm==='dmc'
+const duelTeams = ()=>data.config?.duel
+const criticLabel = d=>isDmc(d)?'DMC · 动作价值':esc(d.config.critic.architecture)
 const trace = ()=>samples.find(t=>t.sample.history_end===turn)
 const names='ABCD'
 const ranks=['','','2','3','4','5','6','7','8','9','10','J','Q','K','A']
@@ -49,27 +52,48 @@ function hand(counts) {
   return counts.map((n,c)=>`<span class="card ${c===53||c%4===1||c%4===2?'red':''}">${card(c)}</span>`.repeat(n)).join('')
 }
 function overview(){
+  if(duelTeams())return scoreboard()
   const m=data.metadata, all=data.metrics, last=all.at(-1), perf=last?.performance
   if(!last)return empty('等待第一轮完成')
   const cfg=data.config
-  return `<div class="line"><div class="row"><span class="tag">${m.finished?'已完成':'已记录进度'}</span><strong>${esc(cfg.actor.architecture)} · ${esc(cfg.critic.architecture)}</strong></div><small>最近保存 ${esc(m.last_save?.slice(0,19).replace('T',' '))}</small></div>`+
+  return `<div class="line"><div class="row"><span class="tag">${m.finished?'已完成':'已记录进度'}</span><strong>${esc(cfg.actor.architecture)} · ${criticLabel(data)}</strong></div><small>最近保存 ${esc(m.last_save?.slice(0,19).replace('T',' '))}</small></div>`+
     stats([['累计有效决策',last.samples.toLocaleString()],['完成轮次',last.iteration],['决策 / 秒',fmt(perf.decisions_s,1)],['峰值内存 · MiB',fmt(perf.max_rss/1048576,1)]])+
     `<div class="grid">${chart('端到端吞吐 · 决策 / 秒',all.map(r=>r.performance.decisions_s),[],1)}${chart('采样队伍平均收益',all.map(r=>r.rollout.reward))}</div>`+
-    panel('本轮采样与优化',table(['对局','决策','非法','采样 / s','GAE / s','更新 / s','设备','MPS / MiB'],[[last.rollout.games,last.new,last.rollout.illegal,fmt(perf.rollout_s),fmt(perf.gae_s),fmt(perf.update_s),esc(m.device),fmt(perf.mps_bytes/1048576,2)]]))+
+    panel('本轮采样与优化',table(['对局','决策','非法','采样 / s',isDmc(data)?'回报 / s':'GAE / s','更新 / s','设备','MPS / MiB'],[[last.rollout.games,last.new,last.rollout.illegal,fmt(perf.rollout_s),fmt(perf.returns_s??perf.gae_s),fmt(perf.update_s),esc(m.device),fmt(perf.mps_bytes/1048576,2)]]))+
     panel('运行环境',`<p>${esc(m.platform)} · Python ${esc(m.python)} · PyTorch ${esc(m.deps.torch)}</p><p>${esc(m.rules)} · 种子 ${m.seed} · 参数量 ${m.parameters.map(n=>n.toLocaleString()).join(' / ')}</p><p>采样统计按对局计算。固定对手结果见模型评估。</p><button class="primary" data-page="2">打开对局回放 →</button>`)
 }
 function metrics(){
   const rows=data.metrics,r=rows[round]
   if(!r)return empty()
+  if(isDmc(data)){
+    const pairs=[['Q 均方误差','q_loss'],['梯度范数','grad_norm'],['采样 Q 均值','mean_q'],['实际团队回报均值','mean_return']]
+    return `<div class="row">对齐轮次 <select id="round">${options(rows.map((v,i)=>[i,'第 '+v.iteration+' 轮']),round)}</select>探索概率 ${pct(r.dmc.epsilon)}</div>`+
+      stats(pairs.map(([k,f])=>[k,fmt(r.dmc[f],5)]))+
+      `<div class="grid">${pairs.map(([k,f])=>chart(k,rows.slice(0,round+1).map(x=>x.dmc[f]),[],5)).join('')}</div>`+
+      empty('每次出牌用本队终局得分训练。Q 表示预期团队得分，取值为 −1 到 +1。')
+  }
   const pairs=[['近似 KL','kl'],['熵','entropy'],['超出区间比例','outside'],['实际平坦区比例','flat'],['策略损失','policy_loss'],['价值均方误差','critic_loss'],['Actor 梯度范数','actor_grad_norm'],['Critic 梯度范数','critic_grad_norm']]
   return `<div class="row"><label>对齐轮次</label><select id="round">${options(rows.map((v,i)=>[i,'第 '+v.iteration+' 轮']),round)}</select><small>下方曲线截至该轮 · 按有效更新样本加权</small></div>`+
     stats(pairs.slice(0,4).map(([k,f])=>[k,fmt(r.ppo[f],6)]))+
     `<div class="grid">${pairs.map(([k,f])=>chart(k,rows.slice(0,round+1).map(x=>x.ppo[f]),[],6)).join('')}</div>`+
     panel('本轮明细',table(['字段','数值'],Object.entries(r.ppo).map(([k,v])=>[esc(k),esc(JSON.stringify(v))])))
 }
+function scoreboard(){
+  const teams=duelTeams().map(esc),r=data.evaluation[0],wins=Math.round(r.win_rate*r.games)
+  const button=(i)=>`<button data-game="${i}">第 ${i+1} 局 · ${teams[data.replay[i].rewards[data.replay[i].team]>0?0:1]} 胜 →</button>`
+  const pairs=r.paired_rewards.map(([a,b],i)=>[i+1,r.seed+i,button(2*i),button(2*i+1),fmt(a+b,2)])
+  return `<div class="line"><h2>${teams[0]}　${wins} ∶ ${r.games-wins}　${teams[1]}</h2><button class="primary" data-game="0">回放首局 →</button></div>`+
+    stats([[teams[0]+' 胜率',pct(r.win_rate)],[teams[1]+' 胜率',pct(1-r.win_rate)],['双上局数',`${r.ranks.win2||0} ∶ ${r.ranks.loss2||0}`],['平均得分 · '+teams[0],fmt(r.reward,3)]])+
+    `<p>贪心出牌 · 打 ${data.config.level} · ${r.deals} 副牌，每副交换双方再打一次。${teams[0]} 胜率的 95% 区间为 ${r.win_ci95?.map(x=>pct(x)).join(' – ')||'样本不足'}。</p>`+
+    panel('按发牌查看两局回放',table(['牌组','种子',teams[0]+' 坐 A/C',teams[0]+' 坐 B/D',teams[0]+' 两局得分'],pairs))
+}
 function gameControls(viewpoint=""){
-  return `<div class="line"><div class="row"><select id="game" aria-label="选择对局">${options(data.replay.map((g,i)=>[i,`第 ${g.iteration} 轮 · 第 ${g.game_id} 局`]),index)}</select>
-    <select id="jump" aria-label="选择已存样本"><option value="">定位已存样本</option>${options(samples.map(({sample:s})=>[s.history_end,`第 ${s.history_end+1} 手 · ${names[s.player_id]} 的第 ${s.step} 次决策`]),turn)}</select>${viewpoint}</div><span class="tag">${esc(data.metadata.rules)}</span></div>`
+  const teams=duelTeams(),g=game()
+  const label=x=>teams?`第 ${Math.ceil(x.game_id/2)} 组 · 第 ${x.game_id} 局`:`第 ${x.iteration} 轮 · 第 ${x.game_id} 局`
+  const jump=teams?`<button data-game="${index^1}">同牌换边 ⇄</button>`:isDmc(data)?'':
+    `<select id="jump" aria-label="选择已存样本"><option value="">定位已存样本</option>${options(samples.map(({sample:s})=>[s.history_end,`第 ${s.history_end+1} 手 · ${names[s.player_id]} 的第 ${s.step} 次决策`]),turn)}</select>`
+  const tag=teams?`A/C · ${esc(teams[g.team])}　B/D · ${esc(teams[1-g.team])}`:esc(data.metadata.rules)
+  return `<div class="line"><div class="row"><select id="game" aria-label="选择对局">${options(data.replay.map((x,i)=>[i,label(x)]),index)}</select>${jump}${viewpoint}</div><span class="tag">${tag}</span></div>`
 }
 function unpack(key){
   const [kind, power, cards, wild] = key.split(':')
@@ -214,6 +238,15 @@ function nextOwnTurn(){
   return game().history.findIndex((e,i)=>i>turn&&e.player===anchor)
 }
 
+function qPanel(g){
+  const values=g.q_values?.[turn],e=g.history[turn]
+  if(!values||!e||(seat!=='all'&&anchor!==e.player))return ''
+  const keys=Object.keys(values)
+  return panel(`${names[e.player]} · DMC 出牌估值`,
+    table(['候选动作','预期团队得分 Q','选择'],keys.map(k=>[action(k),fmt(values[k],5),k===e.action_id?'已出':'']),keys.indexOf(e.action_id))+
+    empty('按估值显示前五个候选和实际动作。Q 越高越好，范围为 −1 到 +1。'))
+}
+
 function replay(){
   const g=game()
   if(!g)return empty('暂无回放')
@@ -233,10 +266,10 @@ function replay(){
         <button id="next" ${turn<n?'':'disabled'} aria-label="下一步">下一步 →</button>
         ${own}
       </div>
-      <button class="primary" data-page="3" ${trace()?'':'disabled'}>${trace()?'复算此步 PPO →':'此步未保存更新'}</button>
+      ${duelTeams()||isDmc(data)?'':`<button class="primary" data-page="3" ${trace()?'':'disabled'}>${trace()?'复算此步 PPO →':'此步未保存更新'}</button>`}
     </div>
     <div class="row progress"><input aria-label="回放进度" type="range" min="0" max="${n}" value="${turn}" id="slider">
-      <b>${turn===n?'终局':turn+1+' / '+n}</b></div>`+others+
+      <b>${turn===n?'终局':turn+1+' / '+n}</b></div>`+qPanel(g)+others+
     panel('公开出牌记录 · 点击定位',`<div class="tape">${events.map((h,i)=>`<button data-turn="${i}" class="${i===turn?'selected':''}">${i+1} · ${names[h.player]}<br>${action(h.action_id)}</button>`).join('')}</div>`)
 }
 
@@ -296,21 +329,29 @@ function evaluation(){
 }
 function compare(other){
   if(!other)return empty('需要至少两个实验')
+  const picker=`<div class="row"><b class="positive">${esc(id)}</b> 对比 <select id="compare">${options(runs.filter(r=>r!==id).map(r=>[r,r]),compareId)}</select></div>`
+  if(other.config.duel)return picker+empty('这是对战记录。请在顶部打开该场比赛，或选择另一份训练实验。')
   const rows=[data,other], a=data.probe,b=other.probe
   const keys=a&&b?Object.keys(a.final).sort((x,y)=>Math.abs(b.final[y]-a.final[y])-Math.abs(b.final[x]-a.final[x])):[]
-  return `<div class="row"><b class="positive">${esc(id)}</b> 对比 <select id="compare">${options(runs.filter(r=>r!==id).map(r=>[r,r]),compareId)}</select></div><p>按轮对齐曲线。比较前核对目标预算、实际决策和耗时。</p>`+
-    panel('训练预算',table(['实验','Actor','Critic','目标 / 轮','实际决策','总秒数'],rows.map((d,i)=>[esc(i?compareId:id),esc(d.config.actor.architecture),esc(d.config.critic.architecture),d.config.training.rollout_samples,d.metrics.at(-1)?.samples,fmt(d.metrics.reduce((a,x)=>a+x.performance.total_s,0),2)])))+
-    `<div class="grid">${chart('价值误差',...rows.map(d=>d.metrics.map(r=>r.ppo.critic_loss)))}${chart('采样收益',...rows.map(d=>d.metrics.map(r=>r.rollout.reward)))}</div>`+
+  const mixed=isDmc(data)!==isDmc(other)
+  return picker+`<p>按轮对齐曲线。比较前核对目标预算、实际决策和耗时。${rows.some(isDmc)?'DMC 的开局概率含训练时的随机探索。':''}</p>`+
+    panel('训练预算',table(['实验','网络','价值估计','目标 / 轮','实际决策','总秒数'],rows.map((d,i)=>[esc(i?compareId:id),esc(d.config.actor.architecture),criticLabel(d),d.config.training.rollout_samples,d.metrics.at(-1)?.samples,fmt(d.metrics.reduce((a,x)=>a+x.performance.total_s,0),2)])))+
+    `<div class="grid">${mixed?chart('决策 / 秒',...rows.map(d=>d.metrics.map(r=>r.performance.decisions_s))):chart('价值误差',...rows.map(d=>d.metrics.map(r=>r.dmc?.q_loss??r.ppo.critic_loss)))}${chart('采样收益',...rows.map(d=>d.metrics.map(r=>r.rollout.reward)))}</div>`+
     panel('固定开局 · 种子 1000000000 · 打 2',table(['动作','当前模型','对比模型','差值'],keys.map(k=>[action(k),fmt(a.final[k],8),fmt(b.final[k],8),delta(a.final[k]-b.final[k])])))+
     `<div class="grid">${rows.map(d=>panel('实验配置',`<pre>${esc(JSON.stringify(d.config,null,2))}</pre>`)).join('')}</div>`
 }
 async function show(p=page){
   const req=++request
+  const visible=i=>duelTeams()?[0,2,4].includes(i):!(isDmc(data)&&i===3)
+  if(!visible(p))p=0
+  const labels=pages.slice()
+  if(duelTeams())labels[0]='对战成绩'
+  if(isDmc(data))labels[1]='DMC 指标'
   page=p
   document.querySelector('main').classList.toggle('is-replay',p===2)
-  $('h1').textContent=pages[p]
+  $('h1').textContent=labels[p]
   $('#path').textContent=id+'　/　'+(data.config?.game==='take'?'七张牌':'单副掼蛋')
-  $('nav').innerHTML=pages.map((label,i)=>`<button class="${i===p?'active':''}" data-page="${i}"><i>${icons[i]}</i>${label}</button>`).join('')
+  $('nav').innerHTML=labels.map((label,i)=>visible(i)?`<button class="${i===p?'active':''}" data-page="${i}"><i>${icons[i]}</i>${label}</button>`:'').join('')
   let other=null
   if(p===5&&compareId)other=await loadData(compareId)
   if(req!==request)return
@@ -321,7 +362,8 @@ async function show(p=page){
 async function chooseGame(i){
   index=i;turn=0;samples=[]
   const g=game()
-  if(g){
+  if(g&&duelTeams())setSeat(g.team)
+  if(g&&!duelTeams()&&!isDmc(data)){
     const records=await fetchJSON('/samples?id='+encodeURIComponent(id)+'&game='+g.game_id)
     if(g!==game())return
     samples=records
@@ -345,6 +387,8 @@ async function start(){
   $('#run').innerHTML=options(runs.map(r=>[r,r]),initial)
   await load(runs.includes(initial)?initial:runs[0])
   const params=new URLSearchParams(location.search)
+  const gameIndex=data.replay.findIndex(g=>g.game_id===Number(params.get('game')))
+  if(gameIndex>=0)await chooseGame(gameIndex)
   const focus=Number(params.get('turn'))
   if(params.has('turn')&&game()&&Number.isInteger(focus)&&focus>=0&&focus<game().history.length){
     const viewSeat=params.get('seat')?.toUpperCase()
@@ -358,6 +402,12 @@ document.addEventListener('click',async e=>{
   if(!b||b.disabled)return
   if(b.id==='play'){togglePlay();await show();return}
   pause()
+  if(b.dataset.game!=null){
+    page=2
+    await chooseGame(+b.dataset.game)
+    window.scrollTo(0,0)
+    return
+  }
   if(b.dataset.seat!=null)setSeat(b.dataset.seat)
   if(b.id==='own')turn=nextOwnTurn()
   if(b.id==='refresh'){

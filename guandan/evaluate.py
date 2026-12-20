@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 from guandan._engine import Batch
-from guandan.algorithms.dmc import MonteCarloQ
+from guandan.algorithms.dmc import MonteCarloQ, ranked_values
 from guandan.algorithms.ppo import actor_inputs
 from guandan.models.history import EventStream
 from guandan.agents.fixed import choose
@@ -29,7 +29,7 @@ def load_actor(path, backend="cpu"):
 
 
 @torch.no_grad()
-def match(a, b, games, level=2, seed=1_000_000_000, sample=False):
+def match(a, b, games, level=2, seed=1_000_000_000, sample=False, *, record=None):
     if games < 2 or games % 2:
         raise ValueError("games must be even")
     agents = [k if str(k) in ("random", "rule") else load_actor(k) for k in (a, b)]
@@ -45,8 +45,23 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False):
         ]
         env = Batch(seeds, level, [i // 2 % 4 for i in ns], 4)
         histories = [EventStream() for _ in ns]
+        boards = []
         while True:
             views = json.loads(env.views())
+            if record is not None and not boards:
+                boards = [
+                    dict(
+                        game="guandan",
+                        game_id=begin + i + 1,
+                        seed=seeds[i],
+                        level=level,
+                        team=i % 2,
+                        hands=v["hands"],
+                        history=histories[i],
+                        q_values={},
+                    )
+                    for i, v in enumerate(views)
+                ]
             if all(v["done"] for v in views):
                 break
             requests, picks = defaultdict(list), [-1] * len(views)
@@ -60,10 +75,10 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False):
                     requests[side].append(i)
             for side, ix in requests.items():
                 batch = [decision(views[i], histories[i]) for i in ix]
-                logits, mask = agents[side](actor_inputs(batch))
+                net = agents[side]
+                logits, mask = net(actor_inputs(batch))
                 masked = logits.masked_fill(~mask, -torch.inf)
                 if sample:
-                    net = agents[side]
                     probs = (
                         net.probabilities(logits, mask)
                         if isinstance(net, MonteCarloQ)
@@ -74,6 +89,11 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False):
                 else:
                     for i, choice in zip(ix, masked.argmax(-1).tolist()):
                         picks[i] = choice
+                if boards and isinstance(net, MonteCarloQ):
+                    for i, scores in zip(ix, logits):
+                        boards[i]["q_values"][str(len(histories[i]))] = ranked_values(
+                            views[i]["legal"], scores, picks[i]
+                        )
             env.step(picks)
             for i, j in enumerate(picks):
                 if j < 0:
@@ -88,6 +108,8 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False):
                 left[v["turn"]] -= len(parse(key)[2])
                 histories[i].append(dict(player=v["turn"], action_id=key, left=left))
         for i, v in enumerate(views):
+            if record is not None:
+                record(dict(**boards[i], order=v["order"], rewards=v["rewards"]))
             reward = v["rewards"][i % 2]
             rewards.append(reward)
             ranks[
