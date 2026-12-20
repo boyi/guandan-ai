@@ -164,7 +164,11 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         if not (path / "initial.pt").exists():
             atomic(
                 path / "initial.pt",
-                dict(actor=models[0].state_dict(), config=state["config"]),
+                dict(
+                    actor=models[0].state_dict(),
+                    config=state["config"],
+                    by_level=state.get("by_level", {}),
+                ),
             )
         if cfg["game"] == "guandan" and "by_level" not in state:
             # Older checkpoints always trained on a single fixed level.

@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import torch
 
-from guandan.advisor import Advisor, MODELS
+from guandan.advisor import Advisor, RANKS
 
 WEB = Path(__file__).parent / "web" / "advisor"
 FILES = {
@@ -60,7 +60,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(403, "仅支持本机访问")
         path = urlsplit(self.path).path
         if path == "/api/health":
-            return self.respond(200, dict(ok=True, models=MODELS))
+            app = self.server.advisor
+            levels = {
+                key: [RANKS[n] for n in sorted(net.trained_levels)]
+                for key, net in app.models.items()
+            }
+            return self.respond(
+                200,
+                dict(
+                    ok=True,
+                    models=app.versions,
+                    level_two=app.two_versions,
+                    trained_levels=levels,
+                ),
+            )
         if path not in FILES:
             return self.fail(404, "地址不存在")
         name, mime = FILES[path]

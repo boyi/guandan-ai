@@ -28,6 +28,7 @@ KINDS = [
 ]
 SEATS = ("我", "下家", "队友", "上家")
 MODELS = {"dmc": "DMC-001", "mappo": "SCALE-001"}
+ALL_LEVEL_MODELS = {"dmc": "DMC-ALL-001", "mappo": "MAPPO-ALL-001"}
 PASS = "0:0::"
 
 
@@ -222,10 +223,6 @@ def prepare(data):
     mode = data.get("model", "auto")
     require(mode in ("auto", "dmc", "mappo"), "模型请选择 auto、dmc 或 mappo")
     warnings = []
-    if level != 2:
-        warnings.append(
-            "两份模型仅训练过打 2。规则按当前级牌执行，其他级牌的策略效果未验证。"
-        )
     left = data.get("remaining")
     if "remaining" in data:
         require(
@@ -308,15 +305,35 @@ def positions(hand, key):
 
 class Advisor:
     def __init__(self, root=Path("experiments")):
-        self.models = {
-            name: load_actor(root / folder / "actor.pt")
-            for name, folder in MODELS.items()
-        }
+        self.models = {}
+        self.versions = {}
+        self.two_models = {}
+        self.two_versions = {}
+        for name, legacy in MODELS.items():
+            version = ALL_LEVEL_MODELS[name]
+            fixed = root / legacy / "actor.pt"
+            if not (root / version / "actor.pt").is_file():
+                version = legacy
+            actor = load_actor(root / version / "actor.pt")
+            self.models[name] = actor
+            self.versions[name] = version
+            # Keep the level-2 specialist when both checkpoints are installed.
+            if version != legacy and fixed.is_file():
+                self.two_models[name] = load_actor(fixed)
+                self.two_versions[name] = legacy
+            else:
+                self.two_models[name] = actor
+                self.two_versions[name] = version
 
     @torch.inference_mode()
     def recommend(self, data):
         row, hand, mode, warnings = prepare(data)
-        scores, mask = self.models[mode]([row])
+        level = rank(data["level"])
+        actor = (self.two_models if level == 2 else self.models)[mode]
+        version = (self.two_versions if level == 2 else self.versions)[mode]
+        if level not in actor.trained_levels:
+            warnings.append(f"当前模型未记录打 {RANKS[level]} 的训练样本，请谨慎使用。")
+        scores, mask = actor([row])
         scores = scores.masked_fill(~mask, -torch.inf)
         if mode == "mappo":
             scores = scores.softmax(-1)
@@ -328,7 +345,8 @@ class Advisor:
         return dict(
             ok=True,
             model=mode,
-            version=MODELS[mode],
+            version=version,
+            level=RANKS[level],
             hand=[code(c) for c in hand],
             **options[0],
             positions=positions(hand, key),

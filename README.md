@@ -62,9 +62,32 @@ python -m guandan.dashboard
 
 默认使用 float32。device 支持 auto、cpu、mps、cuda。根据 [M3 实测](docs/EXPERIMENTS.md)，auto 优先 CUDA，无 CUDA 时用 CPU，显式 mps 可复测。未验证 CUDA。完整局有超额采样，固定对战才用于判断棋力。
 
+## 训练 2 到 A 的全部级牌
+
+`configs/transformer_mappo.yaml` 和 `configs/dmc.yaml` 默认使用 `level: all`。每桌按累计局号轮换级牌，跨轮次、断点恢复都接着轮换。只练某一级可指定 `--level Q`。各局独立结算，不含整场升级、进贡和还贡。先在激活的虚拟环境中运行 `sh scripts/build.sh` 更新 Rust 扩展。
+
+本机的 [MAPPO 分级评估](http://127.0.0.1:8765/?id=MAPPO-ALL-001&view=evaluation)、[DMC 分级评估](http://127.0.0.1:8765/?id=DMC-ALL-001&view=evaluation)和[全级牌比赛](http://127.0.0.1:8765/?id=DUEL-ALL-001)可以直接查看。下面是从打 2 的旧检查点复现实验的命令。新目录应当不存在。目标是累计决策数，达到目标后在轮末停止。更改级牌时要指定新目录，保留旧实验。
+
+```bash
+python -m guandan.train --resume experiments/SCALE-001/checkpoint.pt --out experiments/MAPPO-ALL-001 --level all --rounds 20 --target-samples 2668853 --evaluation-games 416
+python -m guandan.train --resume experiments/DMC-001/checkpoint.pt --out experiments/DMC-ALL-001 --level all --rounds 20 --target-samples 2672044 --evaluation-games 416
+python -m guandan.duel --agent-a experiments/DMC-ALL-001/actor.pt --agent-b experiments/MAPPO-ALL-001/actor.pt --names DMC MAPPO --level all --games 416 --seed 1001200000 --out experiments/DUEL-ALL-001
+```
+
+概览的“级牌覆盖”分列本次与累计采样量。模型评估的“分级牌表现”提供同牌换边后的分级统计。在下方“固定开局”切换级牌，能看同一手牌在续训前后的动作概率。训练结束时，全级牌评估局数向上补齐到 26 的倍数。独立评估或比赛请显式传 `--level all`，默认仍为打 2。每 26 局能覆盖一轮全部级牌。可用下面的命令对两个模型各自的续训前后版本再测一批新牌。
+
+```bash
+for run in MAPPO-ALL-001 DMC-ALL-001; do
+  python -m guandan.evaluate --agent-a experiments/$run/actor.pt --agent-b experiments/$run/initial.pt --level all --games 1664 --seed 1001100000
+  python -m guandan.evaluate --agent-a experiments/$run/actor.pt --agent-b experiments/$run/initial.pt --level 2 --games 1024 --seed 1001300000
+done
+```
+
 ## 给 Skydive 的出牌助手
 
-先在本机准备 `experiments/SCALE-001/actor.pt` 和 `experiments/DMC-001/actor.pt`。在虚拟环境中运行 `sh scripts/build.sh` 更新支持跟牌的 Rust 扩展。此后运行 `python -m guandan.assist_server`，打开[出牌助手](http://127.0.0.1:8766/)。点击“复制 Skydive 指令”，把[操作说明](guandan/web/advisor/skydive.txt)交给同一台 Mac 的浏览器助手。
+在虚拟环境中运行 `python -m guandan.assist_server`，打开[出牌助手](http://127.0.0.1:8766/)。点击“复制 Skydive 指令”，把[操作说明](guandan/web/advisor/skydive.txt)交给同一台 Mac 的浏览器助手。
+
+服务启动时从 `experiments/` 下各实验的 `actor.pt` 读取权重。打 2 优先用原版 SCALE-001 和 DMC-001，打 3 到 A 优先用 MAPPO-ALL-001 和 DMC-ALL-001。每种算法至少需要一个版本。只装了一版时使用该版，若缺少当前级牌的采样记录，页面会提示。更换权重后需重启服务。
 
 每次提交一份完整 JSON，级牌用 level，本人当前实牌按从左到右写入 hand。history 从开局起包含四家按时间顺序的出牌和过牌。每次从记录重建状态，无需输入对手手牌、剩牌数和当前牌权。示例可以直接在页面试用。
 
@@ -76,7 +99,7 @@ python -m guandan.dashboard
 }
 ```
 
-开局由我首出时 history 为空数组。配牌有歧义时把那一手写成 `{"player":"上家","cards":"2H KS","kind":"对子","wild":["K"]}`。页面的 `#result-json` 给出出牌 play、过牌 pass 或暂停 stop。positions 从 1 开始，按输入顺序计数。出牌前核对实牌和配牌声明。级牌按实际输入判定，两份模型仅在打 2 时训练过。
+开局由我首出时 history 为空数组。配牌有歧义时把那一手写成 `{"player":"上家","cards":"2H KS","kind":"对子","wild":["K"]}`。页面的 `#result-json` 给出本局级牌，以及出牌 play、过牌 pass 或暂停 stop。positions 从 1 开始，按输入顺序计数。出牌前核对级牌、实牌和配牌声明。若打 Q，就填 `"level":"Q"`，此时红心 Q 是配牌。
 
 本机接口为 `POST /api/recommend`，请求类型为 application/json。完整历史默认使用 MAPPO，也可增设 `"model":"dmc"`。仅有当前信息时可省略 history，提供 `"remaining":[5,8,8,9]`（自己、下家、队友、上家）和 `"top":{"player":"上家","cards":"KS KC"}`（领出为 null），此时自动用 DMC。如有完整累计已出实牌，可填 played，须包含桌面目标。缺失已出牌时估值可能明显变化。服务仅绑定本机，不存储局面，不操作游戏。
 
@@ -87,7 +110,7 @@ python -m guandan.dashboard
 下面的命令会新建训练和比赛目录。使用已有模型只需运行第二条。将 SCALE-001 路径换成本地的 MAPPO 权重即可更换对手。
 
 ```bash
-python -m guandan.train --config configs/dmc.yaml --out experiments/DMC-NEW --target-samples 2408853
+python -m guandan.train --config configs/dmc.yaml --out experiments/DMC-NEW --level 2 --target-samples 2408853
 python -m guandan.duel --agent-a experiments/DMC-NEW/actor.pt --agent-b experiments/SCALE-001/actor.pt --names DMC MAPPO --games 512 --seed 1000030000 --out experiments/DUEL-NEW
 python -m guandan.compare --experiment experiments/DUEL-NEW --game 1 --history-end 0 --actors experiments/DMC-NEW/actor.pt --q-values
 ```

@@ -11,6 +11,7 @@ from guandan.algorithms.ppo import actor_inputs, distribution
 from guandan.envs.guandan_env import GuandanEnv
 from guandan.evaluate import load_actor
 from guandan.inspect_sample import read
+from guandan.levels import schedule
 from guandan.models.cards import decision
 
 
@@ -53,37 +54,37 @@ def reconstruct(replay, end, sample=None):
 
 
 @torch.no_grad()
+def predict(actor, row, q_values=False):
+    scores, mask = actor(actor_inputs([row]))
+    if q_values:
+        if not isinstance(actor, MonteCarloQ):
+            raise ValueError("Q estimates require DMC weights")
+        values = scores
+    elif isinstance(actor, MonteCarloQ):
+        values = actor.probabilities(scores, mask)
+    else:
+        values = distribution(scores, mask).probs
+    return dict(zip(row["legal_actions"], values[0].tolist()))
+
+
 def compare(row, paths, *, q_values=False):
-    predictions = {}
-    for path in paths:
-        actor = load_actor(path)
-        scores, mask = actor(actor_inputs([row]))
-        if q_values:
-            if not isinstance(actor, MonteCarloQ):
-                raise ValueError("Q estimates require DMC weights")
-            values = scores
-        elif isinstance(actor, MonteCarloQ):
-            values = actor.probabilities(scores, mask)
-        else:
-            values = distribution(scores, mask).probs
-        predictions[str(path)] = dict(zip(row["legal_actions"], values[0].tolist()))
-    return predictions
+    return {str(path): predict(load_actor(path), row, q_values) for path in paths}
 
 
-def probe(root):
+def probe(root, level=2):
     env = GuandanEnv()
-    env.reset(1_000_000_000)
-    policies = compare(decision(env.view, []), [root / "initial.pt", root / "actor.pt"])
-    (root / "probe.json").write_text(
-        json.dumps(
-            dict(
-                seed=1_000_000_000,
-                level=2,
-                initial=policies[str(root / "initial.pt")],
-                final=policies[str(root / "actor.pt")],
-            )
+    seed = 1_000_000_000
+    initial, final = (load_actor(root / name) for name in ("initial.pt", "actor.pt"))
+    levels = {}
+    for rank in sorted(set(schedule(level, range(13))) | {2}):
+        env.reset(seed, rank)
+        row = decision(env.view, [])
+        levels[str(rank)] = dict(
+            initial=predict(initial, row), final=predict(final, row)
         )
-    )
+    # The original top-level reference stays readable by older dashboards.
+    reference = dict(seed=seed, level=2, **levels.pop("2"), other_levels=levels)
+    (root / "probe.json").write_text(json.dumps(reference))
 
 
 if __name__ == "__main__":

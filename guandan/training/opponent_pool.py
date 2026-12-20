@@ -27,7 +27,15 @@ def snapshot(cfg, path, actor, state, new):
     n = state["samples"]
     if n // interval > (n - new) // interval:
         dest = (path / f"v{state['iteration']}.pt").resolve()
-        atomic(dest, dict(actor=actor.state_dict(), config=cfg, encoding="v1"))
+        atomic(
+            dest,
+            dict(
+                actor=actor.state_dict(),
+                config=cfg,
+                encoding="v1",
+                by_level=state.get("by_level", {}),
+            ),
+        )
         state["pool"].append(
             dict(path=str(dest), samples=n, version=state["iteration"])
         )

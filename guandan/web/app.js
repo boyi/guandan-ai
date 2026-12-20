@@ -51,6 +51,38 @@ function action(key){
 function hand(counts) {
   return counts.map((n,c)=>`<span class="card ${c===53||c%4===1||c%4===2?'red':''}">${card(c)}</span>`.repeat(n)).join('')
 }
+function levelCoverage(){
+  if(!data.metadata.by_level)return ''
+  const levels=Object.entries(data.metadata.by_level)
+  if(levels.length<2)return ''
+  const rows=levels.map(([rank,total])=>{
+    const parts=data.metrics.map(r=>r.rollout.by_level?.[rank])
+    const sum=k=>parts.reduce((a,r)=>a+(r?.[k]||0),0).toLocaleString()
+    return [ranks[rank], '♥ '+ranks[rank], sum('games'), sum('samples'), total.games.toLocaleString(),total.samples.toLocaleString()]
+  })
+  return panel('级牌覆盖 · '+rows.length+' / 13',table(['级牌','配牌','本次对局','本次采样决策','累计对局','累计采样决策'],rows)+
+    empty('本次按此实验的采样记录统计，累计含续训前的历史样本。'))
+}
+function levelResults(ev){
+  const scores=ev.at(-1)?.by_level
+  if(!scores||Object.keys(scores).length<2)return ''
+  const teams=duelTeams()?.map(esc)
+  const title=teams?teams[0]+' 对 '+teams[1]:'最终版对起始版'
+  const columns=['级牌','每项局数',title+' · 胜率','平均得分','双上局数']
+  if(!teams)columns.push('起始版对规则','最终版对规则')
+  const extra=data.diagnostic.find(r=>r.level==='all'&&r.by_level&&r.policy==='greedy'&&r.a===ev.at(-1).a&&r.b===ev.at(-1).b&&r.seed!==ev.at(-1).seed)
+  if(extra)columns.push('另批发牌 · 胜局 / 局数','另批胜率')
+  const rows=Object.entries(scores).map(([k,s])=>{
+    const cells=[ranks[k],s.games,pct(s.win_rate,2),fmt(s.reward,3),s.doubles]
+    if(!teams)cells.push(pct(ev[2]?.by_level?.[k]?.win_rate),pct(ev[3]?.by_level?.[k]?.win_rate))
+    if(extra){
+      const more=extra.by_level[k]
+      cells.push(more?more.wins+' / '+more.games:'—',pct(more?.win_rate,2))
+    }
+    return cells
+  })
+  return panel('分级牌表现',table(columns,rows)+empty('各级牌使用不同发牌，同一副牌交换双方。单级牌样本较少，请结合总胜率和区间判断。'))
+}
 function overview(){
   if(duelTeams())return scoreboard()
   const m=data.metadata, all=data.metrics, last=all.at(-1), perf=last?.performance
@@ -60,7 +92,7 @@ function overview(){
     stats([['累计有效决策',last.samples.toLocaleString()],['完成轮次',last.iteration],['决策 / 秒',fmt(perf.decisions_s,1)],['峰值内存 · MiB',fmt(perf.max_rss/1048576,1)]])+
     `<div class="grid">${chart('端到端吞吐 · 决策 / 秒',all.map(r=>r.performance.decisions_s),[],1)}${chart('采样队伍平均收益',all.map(r=>r.rollout.reward))}</div>`+
     panel('本轮采样与优化',table(['对局','决策','非法','采样 / s',isDmc(data)?'回报 / s':'GAE / s','更新 / s','设备','MPS / MiB'],[[last.rollout.games,last.new,last.rollout.illegal,fmt(perf.rollout_s),fmt(perf.returns_s??perf.gae_s),fmt(perf.update_s),esc(m.device),fmt(perf.mps_bytes/1048576,2)]]))+
-    panel('运行环境',`<p>${esc(m.platform)} · Python ${esc(m.python)} · PyTorch ${esc(m.deps.torch)}</p><p>${esc(m.rules)} · 种子 ${m.seed} · 参数量 ${m.parameters.map(n=>n.toLocaleString()).join(' / ')}</p><p>采样统计按对局计算。固定对手结果见模型评估。</p><button class="primary" data-page="2">打开对局回放 →</button>`)
+    levelCoverage()+panel('运行环境',`<p>${esc(m.platform)} · Python ${esc(m.python)} · PyTorch ${esc(m.deps.torch)}</p><p>${esc(m.rules)} · 种子 ${m.seed} · 参数量 ${m.parameters.map(n=>n.toLocaleString()).join(' / ')}</p><p>采样统计按对局计算。固定对手结果见模型评估。</p><button class="primary" data-page="2">打开对局回放 →</button>`)
 }
 function metrics(){
   const rows=data.metrics,r=rows[round]
@@ -81,15 +113,15 @@ function metrics(){
 function scoreboard(){
   const teams=duelTeams().map(esc),r=data.evaluation[0],wins=Math.round(r.win_rate*r.games)
   const button=(i)=>`<button data-game="${i}">第 ${i+1} 局 · ${teams[data.replay[i].rewards[data.replay[i].team]>0?0:1]} 胜 →</button>`
-  const pairs=r.paired_rewards.map(([a,b],i)=>[i+1,r.seed+i,button(2*i),button(2*i+1),fmt(a+b,2)])
+  const pairs=r.paired_rewards.map(([a,b],i)=>[i+1,ranks[data.replay[2*i].level],r.seed+i,button(2*i),button(2*i+1),fmt(a+b,2)])
   return `<div class="line"><h2>${teams[0]}　${wins} ∶ ${r.games-wins}　${teams[1]}</h2><button class="primary" data-game="0">回放首局 →</button></div>`+
     stats([[teams[0]+' 胜率',pct(r.win_rate)],[teams[1]+' 胜率',pct(1-r.win_rate)],['双上局数',`${r.ranks.win2||0} ∶ ${r.ranks.loss2||0}`],['平均得分 · '+teams[0],fmt(r.reward,3)]])+
-    `<p>贪心出牌 · 打 ${data.config.level} · ${r.deals} 副牌，每副交换双方再打一次。${teams[0]} 胜率的 95% 区间为 ${r.win_ci95?.map(x=>pct(x)).join(' – ')||'样本不足'}。</p>`+
-    panel('按发牌查看两局回放',table(['牌组','种子',teams[0]+' 坐 A/C',teams[0]+' 坐 B/D',teams[0]+' 两局得分'],pairs))
+    `<p>贪心出牌 · ${data.config.level==='all'?'级牌轮换':'打 '+ranks[data.config.level]} · ${r.deals} 副牌，每副交换双方再打一次。${teams[0]} 胜率的 95% 区间为 ${r.win_ci95?.map(x=>pct(x)).join(' – ')||'样本不足'}。</p>`+
+    panel('按发牌查看两局回放',table(['牌组','级牌','种子',teams[0]+' 坐 A/C',teams[0]+' 坐 B/D',teams[0]+' 两局得分'],pairs))
 }
 function gameControls(viewpoint=""){
   const teams=duelTeams(),g=game()
-  const label=x=>teams?`第 ${Math.ceil(x.game_id/2)} 组 · 第 ${x.game_id} 局`:`第 ${x.iteration} 轮 · 第 ${x.game_id} 局`
+  const label=x=>(x.level?'打 '+ranks[x.level]+' · ':'')+(teams?`第 ${Math.ceil(x.game_id/2)} 组 · 第 ${x.game_id} 局`:`第 ${x.iteration} 轮 · 第 ${x.game_id} 局`)
   const jump=teams?`<button data-game="${index^1}">同牌换边 ⇄</button>`:isDmc(data)?'':
     `<select id="jump" aria-label="选择已存样本"><option value="">定位已存样本</option>${options(samples.map(({sample:s})=>[s.history_end,`第 ${s.history_end+1} 手 · ${names[s.player_id]} 的第 ${s.step} 次决策`]),turn)}</select>`
   const tag=teams?`A/C · ${esc(teams[g.team])}　B/D · ${esc(teams[1-g.team])}`:esc(data.metadata.rules)
@@ -318,26 +350,42 @@ function inspector(){
     panel('04　批次实际更新',b?table(['第 '+b.index+' 批 · '+b.size+' 条','本条对均值的贡献','整批损失','整批梯度范数'],['actor','critic'].map(k=>[k,fmt(b['sample_'+k+'_loss'],8),fmt(b[k+'_loss'],7),fmt(b[k+'_grad_norm'],6)]))+empty('所有样本共同更新共享权重。即使单条策略项进入平坦区，其概率仍可变化。'):empty('早停前未更新本条样本'))+
     panel('05　合法候选 · '+acts.length+' 个，选中行高亮',table(['动作','初 logit','末 logit','轮初概率','批前','批后','轮末','差值'],acts,s.action_index))
 }
+let probeLevel='2'
+function opening(other){
+  const a=data.probe,b=other?.probe||a
+  if(!a||(other&&!other.probe)||a.seed!==b.seed)return empty('缺少相同发牌的开局记录')
+  const points=p=>({[p.level]:p,...p.other_levels})
+  const left=points(a),right=points(b)
+  const shared=Object.keys(left).filter(k=>right[k])
+  if(!shared.length)return empty('没有可对比的级牌')
+  if(!shared.includes(probeLevel))probeLevel=shared[0]
+  const x=left[probeLevel].final,y=other?right[probeLevel].final:right[probeLevel].initial
+  const keys=Object.keys(x).sort((i,j)=>Math.abs(x[j]-y[j])-Math.abs(x[i]-y[i]))
+  const selector='<select id="probe-level" aria-label="固定开局级牌">'+options(shared.map(k=>[k,'打 '+ranks[k]]),probeLevel)+'</select>'
+  const head='固定开局 · 种子 '+esc(a.seed)+'　'+selector
+  const note=other?'':'同一副手牌，按概率变化幅度排序。'+(isDmc(data)?'DMC 概率含训练时的随机探索。':'')
+  return panel(head,(note?empty(note):'')+table(['动作',other?'当前模型':'最终版',other?'对比模型':'起始版','概率差值'],keys.map(k=>[action(k),fmt(x[k],8),fmt(y[k],8),delta(x[k]-y[k])])))
+}
 function evaluation(){
   const ev=data.evaluation
   if(!ev)return empty()
   if(ev.final)return panel('逐状态动态规划',table(['余牌','最优','访问','初始 π','训练后 π','精确 Vπ','V*','Critic'],ev.final.map((r,i)=>[r.n,esc(r.best),ev.visits[i],ev.initial[i].policy.map(x=>pct(x)).join(' / '),r.policy.map(x=>pct(x)).join(' / '),fmt(r.exact),r.optimal,fmt(r.critic)])))
   const label=x=>esc(x.split('/').slice(-2).join('/'))
-  const detail = data.diagnostic.length ? panel('追加评估 · 可压牌时的选择',table(['模型 A','模型 B','选择','局数','胜率','平均收益','可压次数','主动过牌率'],data.diagnostic.map(r=>[label(r.a),label(r.b),r.policy==='sample'?'采样':'贪心',r.games,pct(r.win_rate,2),fmt(r.reward),r.can_beat[0],pct(r.optional_pass_rate[0],2)]))) : ''
+  const detail = data.diagnostic.length ? panel('追加评估 · 可压牌时的选择',table(['模型 A','模型 B','级牌','选择','局数','胜率','95% 区间','平均收益','可压次数','主动过牌率'],data.diagnostic.map(r=>[label(r.a),label(r.b),r.level==='all'?'2 到 A':ranks[r.level]||'—',r.policy==='sample'?'采样':'贪心',r.games,pct(r.win_rate,2),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),r.can_beat[0],pct(r.optional_pass_rate[0],2)]))) : ''
   return detail+panel('固定发牌 · 交换双方',table(['模型 A','模型 B','局数','胜率','95% 区间','团队收益','胜 12 / 13 / 14','负 12 / 13 / 14'],ev.map(r=>[label(r.a),label(r.b),r.games,pct(r.win_rate),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),...['win','loss'].map(k=>[2,3,4].map(i=>r.ranks[k+i]||0).join(' / '))])))+
-    empty('固定发牌表使用贪心策略。按同一发牌的两次比赛成组重采样。小样本区间可能退化，不能据此推断真实胜率。')
+    empty('固定发牌表使用贪心策略。按同一发牌的两次比赛成组重采样。小样本区间可能退化，不能据此推断真实胜率。')+levelResults(ev)+
+    (data.probe?.other_levels&&Object.keys(data.probe.other_levels).length?opening():'')
 }
 function compare(other){
   if(!other)return empty('需要至少两个实验')
   const picker=`<div class="row"><b class="positive">${esc(id)}</b> 对比 <select id="compare">${options(runs.filter(r=>r!==id).map(r=>[r,r]),compareId)}</select></div>`
   if(other.config.duel)return picker+empty('这是对战记录。请在顶部打开该场比赛，或选择另一份训练实验。')
-  const rows=[data,other], a=data.probe,b=other.probe
-  const keys=a&&b?Object.keys(a.final).sort((x,y)=>Math.abs(b.final[y]-a.final[y])-Math.abs(b.final[x]-a.final[x])):[]
+  const rows=[data,other]
   const mixed=isDmc(data)!==isDmc(other)
   return picker+`<p>按轮对齐曲线。比较前核对目标预算、实际决策和耗时。${rows.some(isDmc)?'DMC 的开局概率含训练时的随机探索。':''}</p>`+
     panel('训练预算',table(['实验','网络','价值估计','目标 / 轮','实际决策','总秒数'],rows.map((d,i)=>[esc(i?compareId:id),esc(d.config.actor.architecture),criticLabel(d),d.config.training.rollout_samples,d.metrics.at(-1)?.samples,fmt(d.metrics.reduce((a,x)=>a+x.performance.total_s,0),2)])))+
     `<div class="grid">${mixed?chart('决策 / 秒',...rows.map(d=>d.metrics.map(r=>r.performance.decisions_s))):chart('价值误差',...rows.map(d=>d.metrics.map(r=>r.dmc?.q_loss??r.ppo.critic_loss)))}${chart('采样收益',...rows.map(d=>d.metrics.map(r=>r.rollout.reward)))}</div>`+
-    panel('固定开局 · 种子 1000000000 · 打 2',table(['动作','当前模型','对比模型','差值'],keys.map(k=>[action(k),fmt(a.final[k],8),fmt(b.final[k],8),delta(a.final[k]-b.final[k])])))+
+    opening(other)+
     `<div class="grid">${rows.map(d=>panel('实验配置',`<pre>${esc(JSON.stringify(d.config,null,2))}</pre>`)).join('')}</div>`
 }
 async function show(p=page){
@@ -387,6 +435,7 @@ async function start(){
   $('#run').innerHTML=options(runs.map(r=>[r,r]),initial)
   await load(runs.includes(initial)?initial:runs[0])
   const params=new URLSearchParams(location.search)
+  if(params.get('view')==='evaluation'&&!params.has('turn'))await show(4)
   const gameIndex=data.replay.findIndex(g=>g.game_id===Number(params.get('game')))
   if(gameIndex>=0)await chooseGame(gameIndex)
   const focus=Number(params.get('turn'))
@@ -441,6 +490,7 @@ document.addEventListener('change',async e=>{
   if(k==='game')return chooseGame(+v)
   if(k==='seat')setSeat(v)
   if(k==='compare')compareId=v
+  if(k==='probe-level')probeLevel=v
   if(k==='round')round=+v
   if(k==='slider'||(k==='jump'&&v!==''))turn=+v
   await show()

@@ -215,5 +215,5 @@ def finish(path, cfg, state):
     from guandan.evaluate import summarize
     from guandan.compare import probe
 
-    probe(path)
+    probe(path, cfg["environment"]["level"])
     summarize(path, cfg, state)

@@ -26,6 +26,14 @@ def load_actor(path, backend="cpu"):
         MonteCarloQ(cfg) if cfg.get("algorithm") == "dmc" else CardActor(cfg["actor"])
     )
     actor.load_state_dict(data["actor"] if "actor" in data else data["models"][0])
+    actor.trained_levels = {
+        int(k) for k, v in data.get("by_level", {}).items() if v["samples"] > 0
+    }
+    if not actor.trained_levels:
+        # Legacy exports predate per-level counts and used a single fixed rank.
+        old = parse_level(cfg["environment"]["level"])
+        if old != "all":
+            actor.trained_levels.add(old)
     return actor.to(backend).eval()
 
 
@@ -186,7 +194,7 @@ def summarize(path, cfg, state):
         )
         print(
             f"级牌 {label(level)}。本实验新增 {sum(r['new'] for r in records)} 次决策，累计 {state['samples']} 次。采样和更新 {elapsed:.3f} 秒。"
-            f"每项 {games // 2} 组同牌换边，网络取最大概率。\n",
+            f"每项 {games // 2} 组同牌换边，双方均贪心出牌。\n",
             file=f,
         )
         for r in data:
@@ -217,13 +225,19 @@ if __name__ == "__main__":
     p.add_argument("--agent-b", required=True)
     p.add_argument("--games", type=int, default=100)
     p.add_argument("--level", type=parse_level, default=2)
+    p.add_argument("--seed", type=int, default=1_000_000_000)
     p.add_argument("--sample", action="store_true")
     args = p.parse_args()
     torch.set_num_threads(2)
     print(
         json.dumps(
             match(
-                args.agent_a, args.agent_b, args.games, args.level, sample=args.sample
+                args.agent_a,
+                args.agent_b,
+                args.games,
+                args.level,
+                args.seed,
+                args.sample,
             )
         )
     )

@@ -47,10 +47,10 @@ function card(parent,code) {
 }
 function render(r) {
   show('idle',false)
-  const {ok,action,kind,positions,wild,error}=r
+  const {ok,level,action,kind,positions,wild,error}=r
   // Keep the physical cards in the same left-to-right order as their positions.
   const cards=positions?.map(i=>r.hand[i-1])
-  $('result-json').textContent=JSON.stringify({ok,action,kind,cards,positions,wild,error})
+  $('result-json').textContent=JSON.stringify({ok,level,action,kind,cards,positions,wild,error})
   show('result-panel',true)
   if(!r.ok){
     $('message').textContent=r.error
@@ -69,7 +69,7 @@ function render(r) {
     if(r.wild.length)line(out,'p','红心级牌配作 '+r.wild.join('、'))
   }else line(out,'p','不要选牌，点击游戏中的过牌按钮')
   const score=r.score_type==='q'?'预期得分 '+r.score.toFixed(3):'策略概率 '+(100*r.score).toFixed(1)+'%'
-  $('engine').textContent=r.model.toUpperCase()+'　·　'+score+'　·　'+r.legal_count+' 个合法动作'
+  $('engine').textContent='打 '+r.level+'　·　'+r.version+'　·　'+score+'　·　'+r.legal_count+' 个合法动作'
   $('warnings').textContent=r.warnings.join(' ')
   show('warnings',!!r.warnings.length)
   show('action',true)
