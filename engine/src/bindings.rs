@@ -24,8 +24,21 @@ struct Batch {
 #[pymethods]
 impl Batch {
     #[new]
-    fn new(seeds: Vec<u64>, level: u8, first: Vec<usize>, workers: usize) -> PyResult<Self> {
-        if !(2..=14).contains(&level) || seeds.len() != first.len() || first.iter().any(|&s| s >= 4)
+    fn new(
+        seeds: Vec<u64>,
+        level: &Bound<'_, PyAny>,
+        first: Vec<usize>,
+        workers: usize,
+    ) -> PyResult<Self> {
+        let levels = match level.extract::<u8>() {
+            Ok(rank) if (2..=14).contains(&rank) => vec![rank; seeds.len()],
+            Ok(_) => return Err(PyValueError::new_err("level must be 2..14")),
+            Err(_) => level.extract::<Vec<u8>>()?,
+        };
+        if seeds.len() != first.len()
+            || seeds.len() != levels.len()
+            || levels.iter().any(|rank| !(2..=14).contains(rank))
+            || first.iter().any(|&s| s >= 4)
         {
             return Err(PyValueError::new_err("bad deal parameters"));
         }
@@ -33,7 +46,8 @@ impl Batch {
             games: seeds
                 .into_iter()
                 .zip(first)
-                .map(|(seed, s)| Game::new(seed, level, s))
+                .zip(levels)
+                .map(|((seed, s), rank)| Game::new(seed, rank, s))
                 .collect(),
             workers: pool(workers)?,
         })

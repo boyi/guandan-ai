@@ -9,10 +9,12 @@ import torch
 import yaml
 
 from guandan.evaluate import match
+from guandan.levels import label, parse_level
 
 
 def duel(a, b, out, *, games=256, level=2, seed=1_000_030_000, names=None):
-    if seed < 1_000_000_000 or not 2 <= level <= 14 or games < 2 or games % 2:
+    level = parse_level(level)
+    if seed < 1_000_000_000 or games < 2 or games % 2:
         raise ValueError("use held-out seeds, a level from 2 to 14 and complete pairs")
     names = names or [str(x) for x in (a, b)]
     if len(names) != 2 or names[0] == names[1]:
@@ -36,7 +38,7 @@ def duel(a, b, out, *, games=256, level=2, seed=1_000_030_000, names=None):
     interval = f"{ci[0]:.1%}–{ci[1]:.1%}" if ci else "样本不足"
     (out / "report.md").write_text(
         f"# {names[0]} 对 {names[1]}\n\n"
-        f"打 {level}，贪心出牌。{games // 2} 副牌各交换双方一次，首出座位按副轮换。"
+        f"级牌 {label(level)}，贪心出牌。{games // 2} 副牌各交换双方一次，首出座位按副轮换。"
         f"发牌种子从 {seed} 开始。\n\n"
         f"|队伍|胜局|胜率|双上|平均团队得分|\n|---|---:|---:|---:|---:|\n"
         f"|{names[0]}|{wins}|{wins / games:.2%}|{result['ranks'].get('win2', 0)}|{result['reward']:+.4f}|\n"
@@ -57,7 +59,7 @@ def main():
     parser.add_argument("--agent-b", required=True)
     parser.add_argument("--names", nargs=2)
     parser.add_argument("--games", type=int, default=256)
-    parser.add_argument("--level", type=int, default=2)
+    parser.add_argument("--level", type=parse_level, default=2)
     parser.add_argument("--seed", type=int, default=1_000_030_000)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()

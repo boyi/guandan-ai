@@ -4,8 +4,8 @@ device: cpu
 dtype: float32
 seed: 42
 rounds: 160
-evaluation_games: 64
-environment: {num_envs: 64, rust_workers: 4, level: 2}
+evaluation_games: 208
+environment: {num_envs: 64, rust_workers: 4, level: all}
 actor: {architecture: mlp, embedding_dim: 128}
 training:
   rollout_samples: 16384

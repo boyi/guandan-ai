@@ -9,6 +9,7 @@ import numpy as np
 import torch
 
 from guandan._engine import Batch
+from guandan.levels import schedule
 from guandan.models.history import EventStream
 from guandan.evaluate import load_actor
 from guandan.training.opponent_pool import select, snapshot as snapshot
@@ -52,6 +53,7 @@ def collect(cfg, models, version, offset, pool):
     wins = doubles = passes = bombs = choices = empty = 0
     inference = enumeration = 0.0
     replay = None
+    coverage = defaultdict(lambda: dict(games=0, samples=0))
     frozen = {}
     while len(rows) < cfg["training"]["rollout_samples"]:
         n = env["num_envs"]
@@ -66,7 +68,8 @@ def collect(cfg, models, version, offset, pool):
         for who in set(opposing) - {"current", "random", "rule"}:
             if who not in frozen:
                 frozen[who] = load_actor(who, next(actor.parameters()).device)
-        games = Batch(seeds, env["level"], first, env["rust_workers"])
+        levels = schedule(env["level"], (i - 1 for i in ids))
+        games = Batch(seeds, levels, first, env["rust_workers"])
         histories = [EventStream() for _ in ids]
         tracks = [
             {s: [] for s in range(4) if s % 2 == team or foe == "current"}
@@ -83,7 +86,7 @@ def collect(cfg, models, version, offset, pool):
                     game="guandan",
                     game_id=ids[0],
                     seed=seeds[0],
-                    level=env["level"],
+                    level=levels[0],
                     hands=views[0]["hands"],
                     history=histories[0],
                     team=teams[0],
@@ -141,6 +144,7 @@ def collect(cfg, models, version, offset, pool):
                     track = tracks[i][sample["player_id"]]
                     sample.update(
                         game_id=ids[i],
+                        level=levels[i],
                         policy_version=version,
                         step=len(track) + 1,
                         action_id=sample["legal_actions"][a],
@@ -174,8 +178,11 @@ def collect(cfg, models, version, offset, pool):
             doubles += reward == 1
             lengths.append(len(histories[i]))
             empty += settle(tracks[i], v["rewards"])
+            count = coverage[str(levels[i])]
+            count["games"] += 1
             for track in tracks[i].values():
                 rows.extend(track)
+                count["samples"] += len(track)
     n = len(lengths)
     total = sum(lengths)
     return (
@@ -183,6 +190,7 @@ def collect(cfg, models, version, offset, pool):
         replay,
         dict(
             games=n,
+            by_level=dict(coverage),
             reward=sum(rewards) / n,
             win_rate=wins / n,
             double_rate=doubles / n,

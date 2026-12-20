@@ -15,6 +15,7 @@ from guandan.algorithms.ppo import actor_inputs
 from guandan.models.history import EventStream
 from guandan.agents.fixed import choose
 from guandan.envs.guandan_env import parse
+from guandan.levels import label, parse_level, schedule
 from guandan.models.cards import CardActor, decision
 
 
@@ -32,6 +33,8 @@ def load_actor(path, backend="cpu"):
 def match(a, b, games, level=2, seed=1_000_000_000, sample=False, *, record=None):
     if games < 2 or games % 2:
         raise ValueError("games must be even")
+    level = parse_level(level)
+    pair_levels = schedule(level, range(games // 2))
     agents = [k if str(k) in ("random", "rule") else load_actor(k) for k in (a, b)]
     ranks = Counter()
     rewards = []
@@ -43,7 +46,8 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False, *, record=None
         rngs = [
             [random.Random(j + (1 - side) * 2**32) for side in range(2)] for j in seeds
         ]
-        env = Batch(seeds, level, [i // 2 % 4 for i in ns], 4)
+        levels = [pair_levels[i // 2] for i in ns]
+        env = Batch(seeds, levels, [i // 2 % 4 for i in ns], 4)
         histories = [EventStream() for _ in ns]
         boards = []
         while True:
@@ -54,7 +58,7 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False, *, record=None
                         game="guandan",
                         game_id=begin + i + 1,
                         seed=seeds[i],
-                        level=level,
+                        level=levels[i],
                         team=i % 2,
                         hands=v["hands"],
                         history=histories[i],
@@ -116,6 +120,16 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False, *, record=None
                 ("win" if reward > 0 else "loss") + str(5 - round(3 * abs(reward)))
             ] += 1
     matrix = np.asarray(rewards).reshape(-1, 2)
+    by_level = {}
+    for rank in sorted(set(pair_levels)):
+        block = matrix[np.array(pair_levels) == rank]
+        by_level[str(rank)] = dict(
+            games=block.size,
+            wins=int((block > 0).sum()),
+            win_rate=float((block > 0).mean()),
+            reward=float(block.mean()),
+            doubles=int((block == 1).sum()),
+        )
     units = (matrix > 0).mean(axis=1)
     rng = np.random.default_rng(42)
     estimates = [rng.choice(units, len(units)).mean() for _ in range(2000)]
@@ -125,6 +139,8 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False, *, record=None
         games=games,
         deals=len(units),
         seed=seed,
+        level=level,
+        by_level=by_level,
         policy="sample" if sample else "greedy",
         can_beat=follow,
         optional_pass=pass_count,
@@ -141,6 +157,10 @@ def match(a, b, games, level=2, seed=1_000_000_000, sample=False, *, record=None
 
 def summarize(path, cfg, state):
     games = cfg["evaluation_games"]
+    level = cfg["environment"]["level"]
+    if parse_level(level) == "all":
+        # Finish a full cycle so each rank has equally many paired deals.
+        games = 26 * ((games + 25) // 26)
     data = [
         match(path / name, foe, games, cfg["environment"]["level"])
         for foe in ["random", "rule"]
@@ -165,7 +185,7 @@ def summarize(path, cfg, state):
             file=f,
         )
         print(
-            f"检验训练能否超过初始化策略。{state['samples']} 次决策，采样和更新 {elapsed:.3f} 秒。"
+            f"级牌 {label(level)}。本实验新增 {sum(r['new'] for r in records)} 次决策，累计 {state['samples']} 次。采样和更新 {elapsed:.3f} 秒。"
             f"每项 {games // 2} 组同牌换边，网络取最大概率。\n",
             file=f,
         )
@@ -176,10 +196,19 @@ def summarize(path, cfg, state):
                 file=f,
             )
         print(
-            f"\n对随机玩家胜率变化 {data[1]['win_rate'] - data[0]['win_rate']:+.1%}。"
-            "短预算仅检查训练链路。下一步扩大独立发牌组和种子数，验证差异能否重复。",
+            "\n|级牌|本次训练局数|新增决策|每项评估局数|起始版对规则|最终版对规则|最终版对起始版|",
             file=f,
         )
+        print("|---|---:|---:|---:|---:|---:|---:|", file=f)
+        for rank, score in data[-1]["by_level"].items():
+            parts = [r["rollout"].get("by_level", {}).get(rank, {}) for r in records]
+            n = sum(v.get("games", 0) for v in parts)
+            count = sum(v.get("samples", 0) for v in parts)
+            rates = "|".join(
+                f"{row['by_level'][rank]['win_rate']:.1%}" for row in data[2:]
+            )
+            print(f"|{label(rank)}|{n}|{count}|{score['games']}|{rates}|", file=f)
+        print("\n同牌换边，分级样本较少，单个级牌的胜率可能波动较大。", file=f)
 
 
 if __name__ == "__main__":
@@ -187,7 +216,7 @@ if __name__ == "__main__":
     p.add_argument("--agent-a", required=True)
     p.add_argument("--agent-b", required=True)
     p.add_argument("--games", type=int, default=100)
-    p.add_argument("--level", type=int, default=2)
+    p.add_argument("--level", type=parse_level, default=2)
     p.add_argument("--sample", action="store_true")
     args = p.parse_args()
     torch.set_num_threads(2)

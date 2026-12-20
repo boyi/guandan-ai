@@ -1,6 +1,7 @@
 """Run complete rollouts, commit checkpoints only at round boundaries."""
 
 import argparse
+from copy import deepcopy
 import json
 import platform
 import random
@@ -19,6 +20,7 @@ from torch.utils.tensorboard import SummaryWriter
 from guandan.algorithms.gae import advantages, group_seats
 from guandan.algorithms.ppo import update
 from guandan.training.checkpoint import atomic, restore, rng_state
+from guandan.levels import parse_level
 
 
 def device(name):
@@ -134,6 +136,14 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         from guandan.envs import take_cards as task
     else:
         from guandan.training import self_play as task
+
+        level = parse_level(cfg["environment"]["level"])
+        if (
+            resume
+            and (path / "config.yaml").exists()
+            and level != parse_level(resume["config"]["environment"]["level"])
+        ):
+            raise ValueError("change the level in a new experiment directory")
     path.mkdir(parents=True, exist_ok=bool(resume))
     if resume and not (path / "config.yaml").exists():
         (path / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
@@ -145,14 +155,25 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
     ]
     state = dict(iteration=0, samples=0, games=0, visits=[0] * 7, pool=[], config=cfg)
     if resume:
-        if not (path / "initial.pt").exists():
-            atomic(path / "initial.pt", dict(actor=models[0].state_dict(), config=cfg))
         state = resume
         for m, o, weights, opt in zip(
             models, opts, state["models"], state["optimizers"]
         ):
             m.load_state_dict(weights)
             o.load_state_dict(opt)
+        if not (path / "initial.pt").exists():
+            atomic(
+                path / "initial.pt",
+                dict(actor=models[0].state_dict(), config=state["config"]),
+            )
+        if cfg["game"] == "guandan" and "by_level" not in state:
+            # Older checkpoints always trained on a single fixed level.
+            previous = parse_level(state["config"]["environment"]["level"])
+            if previous != "all":
+                state["by_level"] = {
+                    str(previous): dict(games=state["games"], samples=state["samples"])
+                }
+        state["config"] = cfg
     else:
         (path / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
         state["initial"] = task.evaluate(models)
@@ -246,6 +267,13 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         if "visits" in game:
             state["visits"] = [x + y for x, y in zip(state["visits"], game["visits"])]
         else:
+            for rank, counts in game["by_level"].items():
+                seen = state.setdefault("by_level", {}).setdefault(
+                    rank, dict(games=0, samples=0)
+                )
+                for field in ("games", "samples"):
+                    seen[field] += counts[field]
+            metadata["by_level"] = state["by_level"]
             task.snapshot(cfg, path, models[0], state, len(rows))
         state.update(
             models=[m.state_dict() for m in models],
@@ -267,7 +295,13 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
             break
     writer.close()
     atomic(
-        path / "actor.pt", dict(actor=models[0].state_dict(), config=cfg, encoding="v1")
+        path / "actor.pt",
+        dict(
+            actor=models[0].state_dict(),
+            config=cfg,
+            encoding="v1",
+            by_level=state.get("by_level", {}),
+        ),
     )
     if cfg["game"] == "take":
         after = task.evaluate(models)
@@ -291,6 +325,10 @@ def main():
     p.add_argument("--out", type=Path)
     p.add_argument("--rounds", type=int)
     p.add_argument(
+        "--level", type=parse_level, help="all or a fixed level, e.g. 2, J, A"
+    )
+    p.add_argument("--evaluation-games", type=int, help="Number of games per matchup")
+    p.add_argument(
         "--target-samples",
         type=int,
         help="Stop after the round reaching this cumulative decision count",
@@ -301,7 +339,9 @@ def main():
         if args.resume
         else None
     )
-    cfg = saved["config"] if saved else yaml.safe_load(args.config.read_text())
+    cfg = (
+        deepcopy(saved["config"]) if saved else yaml.safe_load(args.config.read_text())
+    )
     path = args.out or (
         args.resume.parent
         if saved
@@ -309,6 +349,17 @@ def main():
     )
     if args.rounds is not None and args.rounds < 1:
         p.error("rounds must be positive")
+    if args.level is not None or args.evaluation_games is not None:
+        if cfg["game"] != "guandan":
+            p.error("level and match evaluation are for Guandan")
+        if saved and path.resolve() == args.resume.parent.resolve():
+            p.error("use --out with a new directory to override a saved configuration")
+        if args.level is not None:
+            cfg["environment"]["level"] = args.level
+        if args.evaluation_games is not None:
+            if args.evaluation_games < 2 or args.evaluation_games % 2:
+                p.error("evaluation-games must be positive and even")
+            cfg["evaluation_games"] = args.evaluation_games
     if (
         saved
         and args.out
