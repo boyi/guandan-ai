@@ -49,9 +49,8 @@ def token(event, seat):
     ]
 
 
-def decision(view, history):
-    s = view["turn"]
-    o = observe(view, s)
+def actor_row(o, s, legal, history):
+    """Build inference features using only the acting seat's observation."""
     obs = [
         *o["hand"],
         *o["played"],
@@ -61,16 +60,22 @@ def decision(view, history):
         *one(o["owner"], 4),
         float(o["lead"]),
     ]
-    last = token(history[-1], s) if history else [0] * TOKEN
     return dict(
         observation=obs,
-        global_state=obs + sum(view["hands"], []) + one(s, 4) + last,
-        legal_actions=view["legal"],
+        legal_actions=legal,
         history_end=len(history),
         player_id=s,
         team_id=s % 2,
         _history=history,
     )
+
+
+def decision(view, history):
+    s = view["turn"]
+    row = actor_row(observe(view, s), s, view["legal"], history)
+    last = token(history[-1], s) if history else [0] * TOKEN
+    row["global_state"] = row["observation"] + sum(view["hands"], []) + one(s, 4) + last
+    return row
 
 
 class CardActor(nn.Module):

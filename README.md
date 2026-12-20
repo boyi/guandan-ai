@@ -62,6 +62,24 @@ python -m guandan.dashboard
 
 默认使用 float32。device 支持 auto、cpu、mps、cuda。根据 [M3 实测](docs/EXPERIMENTS.md)，auto 优先 CUDA，无 CUDA 时用 CPU，显式 mps 可复测。未验证 CUDA。完整局有超额采样，固定对战才用于判断棋力。
 
+## 给 Skydive 的出牌助手
+
+先在本机准备 `experiments/SCALE-001/actor.pt` 和 `experiments/DMC-001/actor.pt`。在虚拟环境中运行 `sh scripts/build.sh` 更新支持跟牌的 Rust 扩展。此后运行 `python -m guandan.assist_server`，打开[出牌助手](http://127.0.0.1:8766/)。点击“复制 Skydive 指令”，把[操作说明](guandan/web/advisor/skydive.txt)交给同一台 Mac 的浏览器助手。
+
+每次提交一份完整 JSON，级牌用 level，本人当前实牌按从左到右写入 hand。history 从开局起包含四家按时间顺序的出牌和过牌。每次从记录重建状态，无需输入对手手牌、剩牌数和当前牌权。示例可以直接在页面试用。
+
+```json
+{
+  "level": "2",
+  "hand": "3S 3H 3D 4C 4D 5H 6H 7H 8H 9D 10C 10D JS JD QH QS KS KC KH AC AD 2S 2H BJ RJ",
+  "history": ["上家:8S 8D", "我:9S 9H", "下家:过", "队友:过", "上家:10S 10H"]
+}
+```
+
+开局由我首出时 history 为空数组。配牌有歧义时把那一手写成 `{"player":"上家","cards":"2H KS","kind":"对子","wild":["K"]}`。页面的 `#result-json` 给出出牌 play、过牌 pass 或暂停 stop。positions 从 1 开始，按输入顺序计数。出牌前核对实牌和配牌声明。级牌按实际输入判定，两份模型仅在打 2 时训练过。
+
+本机接口为 `POST /api/recommend`，请求类型为 application/json。完整历史默认使用 MAPPO，也可增设 `"model":"dmc"`。仅有当前信息时可省略 history，提供 `"remaining":[5,8,8,9]`（自己、下家、队友、上家）和 `"top":{"player":"上家","cards":"KS KC"}`（领出为 null），此时自动用 DMC。如有完整累计已出实牌，可填 played，须包含桌面目标。缺失已出牌时估值可能明显变化。服务仅绑定本机，不存储局面，不操作游戏。
+
 ## DMC 和 MAPPO 对战
 
 本机可直接打开[比赛成绩与逐局回放](http://127.0.0.1:8765/?id=DUEL-001)。点击某一组的两局，或在牌桌上点“同牌换边”。A、C 是搭档，B、D 是搭档，牌桌上方显示座位对应的模型。切到正在出牌的 DMC 座位，可以看到它给候选动作估出的团队得分。切换到其他座位时隐藏这组估值。

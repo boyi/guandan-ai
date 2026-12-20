@@ -74,19 +74,41 @@ impl Batch {
     }
 }
 
-#[pyfunction]
-fn actions(cards: Vec<u8>, level: u8) -> PyResult<Vec<String>> {
+fn checked_hand(cards: &[u8], level: u8) -> PyResult<Hand> {
     let mut h = [0; 54];
     if !(2..=14).contains(&level) {
         return Err(PyValueError::new_err("level"));
     }
-    for c in cards {
+    for &c in cards {
         if c >= 54 || h[c as usize] >= 2 {
             return Err(PyValueError::new_err("invalid card"));
         }
         h[c as usize] += 1;
     }
-    Ok(legal(&h, level, None).iter().map(Action::id).collect())
+    Ok(h)
+}
+
+#[pyfunction]
+#[pyo3(signature = (cards, level, target=None))]
+fn actions(cards: Vec<u8>, level: u8, target: Option<(Vec<u8>, String)>) -> PyResult<Vec<String>> {
+    let h = checked_hand(&cards, level)?;
+    // Resolve the physical cards and exact declaration with the same engine
+    // as Batch. No other player's private hand is needed for a live decision.
+    let top = if let Some((played, id)) = target {
+        let hand = checked_hand(&played, level)?;
+        Some(
+            legal(&hand, level, None)
+                .into_iter()
+                .find(|a| a.cards.len() == played.len() && a.id() == id)
+                .ok_or_else(|| PyValueError::new_err("invalid table declaration"))?,
+        )
+    } else {
+        None
+    };
+    Ok(legal(&h, level, top.as_ref())
+        .iter()
+        .map(Action::id)
+        .collect())
 }
 
 #[pyfunction]
