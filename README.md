@@ -87,7 +87,7 @@ done
 
 在虚拟环境中运行 `python -m guandan.assist_server`，打开[出牌助手](http://127.0.0.1:8766/)。点击“复制 Skydive 指令”，把[操作说明](guandan/web/advisor/skydive.txt)交给同一台 Mac 的浏览器助手。
 
-服务启动时从 `experiments/` 下各实验的 `actor.pt` 读取权重。打 2 优先用原版 SCALE-001 和 DMC-001，打 3 到 A 优先用 MAPPO-ALL-001 和 DMC-ALL-001。每种算法至少需要一个版本。只装了一版时使用该版，若缺少当前级牌的采样记录，页面会提示。更换权重后需重启服务。
+出牌助手从打 2 到打 A 统一使用 [MAPPO-SCRATCH-001](http://127.0.0.1:8765/?id=MAPPO-SCRATCH-001&view=evaluation)。启动时只加载 `experiments/MAPPO-SCRATCH-001/actor.pt`，缺少该文件时启动失败。更换权重后需重启服务。可在[服务状态](http://127.0.0.1:8766/api/health)和每次建议的 `version` 字段核对版本。
 
 每次提交一份完整 JSON，级牌用 level，本人当前实牌按从左到右写入 hand。history 从开局起包含四家按时间顺序的出牌和过牌。每次从记录重建状态，无需输入对手手牌、剩牌数和当前牌权。示例可以直接在页面试用。
 
@@ -101,7 +101,7 @@ done
 
 开局由我首出时 history 为空数组。配牌有歧义时把那一手写成 `{"player":"上家","cards":"2H KS","kind":"对子","wild":["K"]}`。页面的 `#result-json` 给出本局级牌，以及出牌 play、过牌 pass 或暂停 stop。positions 从 1 开始，按输入顺序计数。出牌前核对级牌、实牌和配牌声明。若打 Q，就填 `"level":"Q"`，此时红心 Q 是配牌。
 
-本机接口为 `POST /api/recommend`，请求类型为 application/json。完整历史默认使用 MAPPO，也可增设 `"model":"dmc"`。仅有当前信息时可省略 history，提供 `"remaining":[5,8,8,9]`（自己、下家、队友、上家）和 `"top":{"player":"上家","cards":"KS KC"}`（领出为 null），此时自动用 DMC。如有完整累计已出实牌，可填 played，须包含桌面目标。缺失已出牌时估值可能明显变化。服务仅绑定本机，不存储局面，不操作游戏。
+本机接口为 `POST /api/recommend`，请求类型为 application/json。可省略 model。旧请求中的 `"model":"dmc"` 会得到提示并使用同一份 MAPPO 权重。仅有当前信息时可省略 history，提供 `"remaining":[5,8,8,9]`（自己、下家、队友、上家）和 `"top":{"player":"上家","cards":"KS KC"}`（领出为 null）。如有完整累计已出实牌，可填 played，须包含桌面目标。中途省略 history 时模型使用空历史和当前可见信息，页面会提示，建议的可靠性可能降低。服务仅绑定本机，不存储局面，不操作游戏。
 
 ## DMC 和 MAPPO 对战
 

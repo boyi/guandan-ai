@@ -9,7 +9,7 @@ import torch
 import yaml
 
 from guandan._engine import Batch, actions
-from guandan.advisor import Advisor, MODELS, ALL_LEVEL_MODELS, code, prepare
+from guandan.advisor import Advisor, MODEL_VERSION, code, prepare
 from guandan.compare import reconstruct
 from guandan.envs.guandan_env import parse
 from guandan.evaluate import match, load_actor
@@ -105,11 +105,11 @@ def test_paired_levels_cross_batch_boundary():
         assert v["reward"] == pytest.approx(block.mean())
 
 
-def test_fixed_to_all_resume_and_advisor(tmp_path):
+def test_fixed_to_all_resume(tmp_path):
     cfg = config()
     cfg["environment"]["level"] = 2
-    old = tmp_path / MODELS["dmc"]
-    new = tmp_path / ALL_LEVEL_MODELS["dmc"]
+    old = tmp_path / "DMC-001"
+    new = tmp_path / "DMC-ALL-001"
     train(cfg, old, rounds=1)
     previous = torch.load(old / "checkpoint.pt", weights_only=False)
     previous.pop("by_level")  # old checkpoints predate coverage counts
@@ -134,22 +134,22 @@ def test_fixed_to_all_resume_and_advisor(tmp_path):
     assert all(
         torch.equal(v, initial.state_dict()[k]) for k, v in before.state_dict().items()
     )
+    assert load_actor(new / "actor.pt").trained_levels == set(range(2, 15))
+
+
+def test_advisor_uses_only_scratch_weights(tmp_path):
     ppo = yaml.safe_load(Path("configs/transformer_short.yaml").read_text())
-    other = tmp_path / MODELS["mappo"]
+    other = tmp_path / "SCALE-001"
     other.mkdir()
     torch.save(dict(config=ppo, actor=build(ppo)[0].state_dict()), other / "actor.pt")
+    with pytest.raises(FileNotFoundError, match=MODEL_VERSION):
+        Advisor(tmp_path)
+    other.rename(tmp_path / MODEL_VERSION)
     app = Advisor(tmp_path)
-    assert app.versions["dmc"] == new.name
-    assert app.models["dmc"].trained_levels == set(range(2, 15))
-    assert app.models["mappo"].trained_levels == {2}
+    assert app.actor.trained_levels == {2}
     g = json.loads(Batch([123], 12, [0], 1).views())[0]
     hand = [code(c) for c, n in enumerate(g["hands"][0]) for _ in range(n)]
     data = dict(level="Q", hand=hand, history=[])
     assert app.recommend(data)["warnings"]
-    actual = app.recommend(dict(data, model="dmc"))
-    assert actual["version"] == new.name and not actual["warnings"]
-    two = dict(data, level=2, model="dmc")
-    assert app.recommend(two)["version"] == old.name
-    assert app.recommend(dict(two, model="mappo"))["version"] == other.name
-    (old / "actor.pt").unlink()
-    assert Advisor(tmp_path).recommend(two)["version"] == new.name
+    two = app.recommend(dict(data, level=2, model="mappo"))
+    assert two["version"] == MODEL_VERSION and not two["warnings"]

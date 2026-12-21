@@ -27,8 +27,7 @@ KINDS = [
     "四王",
 ]
 SEATS = ("我", "下家", "队友", "上家")
-MODELS = {"dmc": "DMC-001", "mappo": "SCALE-001"}
-ALL_LEVEL_MODELS = {"dmc": "DMC-ALL-001", "mappo": "MAPPO-ALL-001"}
+MODEL_VERSION = "MAPPO-SCRATCH-001"
 PASS = "0:0::"
 
 
@@ -221,8 +220,10 @@ def prepare(data):
     hand = cards(data.get("hand"))
     require(hand, "请填写自己的完整手牌")
     mode = data.get("model", "auto")
-    require(mode in ("auto", "dmc", "mappo"), "模型请选择 auto、dmc 或 mappo")
+    require(mode in ("auto", "dmc", "mappo"), "助手统一使用 MAPPO，可省略 model")
     warnings = []
+    if mode == "dmc":
+        warnings.append("助手已统一使用 MAPPO，旧请求中的 DMC 选项已忽略。")
     left = data.get("remaining")
     if "remaining" in data:
         require(
@@ -250,7 +251,6 @@ def prepare(data):
             "已出牌与完整历史不一致",
         )
         left, top, owner = known, current, holder
-        complete = True
     else:
         require(
             left is not None and "top" in data,
@@ -268,19 +268,16 @@ def prepare(data):
         )
         if total < 108:
             warnings.append("未提供完整已出牌，只使用当前桌面可见的牌估计。")
-        complete = sum(left) == 108
+        if sum(left) < 108:
+            warnings.append(
+                "缺少逐手出牌记录，MAPPO 使用空历史推理，建议补充完整 history。"
+            )
     require(
         left[0] == len(hand),
         f"按当前记录，我应剩 {left[0]} 张，hand 中有 {len(hand)} 张，请核对",
     )
     require(not finished(left), "对局已结束，不再出牌")
     counts(hand + played)
-    if mode == "auto":
-        mode = "mappo" if complete else "dmc"
-    require(
-        mode != "mappo" or complete,
-        "MAPPO 需要完整出牌历史，请补充 history 或使用 auto",
-    )
     legal = actions(hand, level, target(top))
     obs = dict(
         hand=counts(hand),
@@ -291,7 +288,7 @@ def prepare(data):
         level=level,
         lead=top is None,
     )
-    return actor_row(obs, 0, legal, history), hand, mode, warnings
+    return actor_row(obs, 0, legal, history), hand, "mappo", warnings
 
 
 def positions(hand, key):
@@ -305,38 +302,16 @@ def positions(hand, key):
 
 class Advisor:
     def __init__(self, root=Path("experiments")):
-        self.models = {}
-        self.versions = {}
-        self.two_models = {}
-        self.two_versions = {}
-        for name, legacy in MODELS.items():
-            version = ALL_LEVEL_MODELS[name]
-            fixed = root / legacy / "actor.pt"
-            if not (root / version / "actor.pt").is_file():
-                version = legacy
-            actor = load_actor(root / version / "actor.pt")
-            self.models[name] = actor
-            self.versions[name] = version
-            # Keep the level-2 specialist when both checkpoints are installed.
-            if version != legacy and fixed.is_file():
-                self.two_models[name] = load_actor(fixed)
-                self.two_versions[name] = legacy
-            else:
-                self.two_models[name] = actor
-                self.two_versions[name] = version
+        self.actor = load_actor(root / MODEL_VERSION / "actor.pt")
 
     @torch.inference_mode()
     def recommend(self, data):
         row, hand, mode, warnings = prepare(data)
         level = rank(data["level"])
-        actor = (self.two_models if level == 2 else self.models)[mode]
-        version = (self.two_versions if level == 2 else self.versions)[mode]
-        if level not in actor.trained_levels:
+        if level not in self.actor.trained_levels:
             warnings.append(f"当前模型未记录打 {RANKS[level]} 的训练样本，请谨慎使用。")
-        scores, mask = actor([row])
-        scores = scores.masked_fill(~mask, -torch.inf)
-        if mode == "mappo":
-            scores = scores.softmax(-1)
+        scores, mask = self.actor([row])
+        scores = scores.masked_fill(~mask, -torch.inf).softmax(-1)
         legal = row["legal_actions"]
         values = scores[0, : len(legal)].tolist()
         best = sorted(range(len(legal)), key=values.__getitem__, reverse=True)[:5]
@@ -345,13 +320,13 @@ class Advisor:
         return dict(
             ok=True,
             model=mode,
-            version=version,
+            version=MODEL_VERSION,
             level=RANKS[level],
             hand=[code(c) for c in hand],
             **options[0],
             positions=positions(hand, key),
             legal_count=len(legal),
-            score_type="q" if mode == "dmc" else "probability",
+            score_type="probability",
             alternatives=options[1:],
             warnings=warnings,
         )

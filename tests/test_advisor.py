@@ -8,9 +8,18 @@ import torch
 import yaml
 from pathlib import Path
 
-from guandan.advisor import Advisor, MODELS, card_id, code, describe, prepare, positions
+from guandan.advisor import (
+    Advisor,
+    MODEL_VERSION,
+    card_id,
+    code,
+    describe,
+    prepare,
+    positions,
+)
 from guandan.assist_server import server
 from guandan.envs.guandan_env import GuandanEnv, relative
+from guandan.levels import label
 from guandan.models.cards import decision, token
 from guandan.training.self_play import build
 
@@ -82,7 +91,7 @@ def test_cards_duplicate_positions_and_wilds():
         top=dict(player="left", cards="KS KC"),
     )
     row, hand, model, warnings = prepare(data)
-    assert model == "dmc" and warnings
+    assert model == "mappo" and any("空历史" in msg for msg in warnings)
     assert row["legal_actions"] == ["0:0::", "2:14:51,51:"]
     assert positions(hand, row["legal_actions"][1]) == [1, 3]
     data["top"] = dict(player="partner", cards="2H 2H")
@@ -111,7 +120,7 @@ def test_special_combinations_and_validation():
         dict(hand="5S 5S 5S 7S 9S"),
         dict(remaining=[5, 0, 6, 0]),
         dict(played="5D"),
-        dict(model="mappo"),
+        dict(model="unknown"),
         dict(level=15),
         dict(hand="5S 6S ? 8S 9S"),
         dict(top={"player": "self", "cards": "5C"}),
@@ -132,13 +141,14 @@ def test_special_combinations_and_validation():
 
 def test_local_advisor_http(tmp_path):
     torch.set_num_threads(2)
-    for key, config in [("dmc", "dmc"), ("mappo", "transformer_short")]:
-        cfg = yaml.safe_load(Path(f"configs/{config}.yaml").read_text())
-        root = tmp_path / MODELS[key]
-        root.mkdir()
-        torch.save(
-            dict(actor=build(cfg)[0].state_dict(), config=cfg), root / "actor.pt"
-        )
+    cfg = yaml.safe_load(Path("configs/transformer_mappo.yaml").read_text())
+    root = tmp_path / MODEL_VERSION
+    root.mkdir()
+    coverage = {str(level): dict(samples=1) for level in range(2, 15)}
+    torch.save(
+        dict(actor=build(cfg)[0].state_dict(), config=cfg, by_level=coverage),
+        root / "actor.pt",
+    )
     app = server(Advisor(tmp_path), 0)
     worker = Thread(target=app.serve_forever, daemon=True)
     worker.start()
@@ -158,6 +168,12 @@ def test_local_advisor_http(tmp_path):
         return payload
 
     try:
+        conn = HTTPConnection("127.0.0.1", app.server_port, timeout=5)
+        conn.request("GET", "/api/health")
+        health = json.loads(conn.getresponse().read())
+        conn.close()
+        assert health["models"] == health["level_two"] == {"mappo": "MAPPO-SCRATCH-001"}
+        assert len(health["trained_levels"]["mappo"]) == 13
         data = dict(
             level=2,
             hand="5S",
@@ -166,7 +182,12 @@ def test_local_advisor_http(tmp_path):
         )
         r = send(data)
         assert r["action"] == "pass" and not r["positions"] and not r["cards"]
-        assert r["score_type"] == "q"
+        assert r["score_type"] == "probability" and r["score"] == 1
+        assert r["version"] == MODEL_VERSION and r["model"] == "mappo"
+        assert any("空历史" in msg for msg in r["warnings"])
+        legacy = send(dict(data, model="dmc"))
+        assert legacy["version"] == MODEL_VERSION and legacy["model"] == "mappo"
+        assert any("DMC" in msg for msg in legacy["warnings"])
         r = send(dict(data, top=None))
         assert r["action"] == "play" and r["positions"] == [1] and r["cards"] == ["5S"]
         assert send(dict(data, hand="?"), 422)["action"] == "stop"
@@ -177,6 +198,11 @@ def test_local_advisor_http(tmp_path):
         r = send(dict(level=2, hand=hand, top=None, remaining=[27] * 4))
         assert r["model"] == "mappo" and r["score_type"] == "probability"
         assert r["action_id"] in g.view["legal"]
+        for level in range(2, 15):
+            g.reset(level=level)
+            r = send(dict(level=label(level), hand=hand, history=[]))
+            assert r["version"] == MODEL_VERSION and not r["warnings"]
+            assert r["action_id"] in g.view["legal"]
     finally:
         app.shutdown()
         worker.join()

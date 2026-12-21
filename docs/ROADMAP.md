@@ -119,6 +119,12 @@ python -m guandan.duel --agent-a experiments/DMC-SCRATCH-001/actor.pt --agent-b 
 python -m scripts.compare_finishes experiments/CHECK-ALL-001 --team MAPPO --actors experiments/MAPPO-ALL-001/actor.pt experiments/MAPPO-SCRATCH-001/actor.pt experiments/DMC-ALL-001/actor.pt experiments/DMC-SCRATCH-001/actor.pt
 ```
 
+## 出牌助手统一启用新版 MAPPO · 2026-12-21
+
+按用户选择，打 2 到 A 全部使用 MAPPO-SCRATCH-001 的最终权重。旧模型保留用于复盘。手牌和完整历史的输入格式不变。仅提供当前局面时，仍用这份模型，以空历史推理并给出提示，这种用法的胜率未单独评估。旧请求指定 DMC 时会提示并使用 MAPPO。
+
+46 项 Python 测试通过。本机 8766 服务已重启，13 个级牌各抽两次有多种合法选项的决策，完整历史的 26 次出牌与 DUEL-SCRATCH-001 回放一致，仅当前局面的 26 次建议都合法。在 Chrome 验证了打 2、Q、A 的版本显示和旧请求兼容。
+
 ## 下一次会话
 
 1. **优先查贪心退步。** 在新的独立种子上按相同有效样本和墙钟预算复核 EXP-006 的主动过牌率、PASS 与最强非 PASS 分差、对手或队友领出差别。按概率采样和贪心分开报告。固定基线、奖励、信息边界，无需先改规则。当前 32 发牌组不足以证明棋力提升。
