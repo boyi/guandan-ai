@@ -113,9 +113,12 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         raise ValueError("unsupported algorithm for this game")
     if resume and algorithm != resume["config"].get("algorithm", "ppo"):
         raise ValueError("cannot switch algorithms on resume")
+    if "linear_decay" in cfg["training"] and algorithm != "dmc":
+        raise ValueError("linear_decay is only supported for DMC")
     if algorithm == "dmc":
         from guandan.algorithms import dmc
 
+        dmc.rates(cfg["training"], 0)
         if cfg["training"]["epochs"] < 1 or cfg["training"]["minibatch_samples"] < 1:
             raise ValueError("empty Monte Carlo update")
     if cfg["game"] not in {"take", "guandan"}:
@@ -167,6 +170,7 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
                 dict(
                     actor=models[0].state_dict(),
                     config=state["config"],
+                    samples=state["samples"],
                     by_level=state.get("by_level", {}),
                 ),
             )
@@ -212,6 +216,10 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         restore(state["rng"], backend)
     dump(path / "metadata.json", metadata)
     for _ in range(rounds or cfg["rounds"]):
+        if algorithm == "dmc":
+            lr, models[0].epsilon = dmc.rates(hp, state["samples"])
+            for group in opts[0].param_groups:
+                group["lr"] = lr
         tick = time.perf_counter
         t0 = tick()
         rows, replay, game = task.collect(
@@ -225,7 +233,10 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         t2 = tick()
         if algorithm == "dmc":
             metrics, traces = dmc.update(rows, models, opts, hp), []
-            status = f"Q_MSE={metrics['q_loss']:.5f}"
+            status = (
+                f"Q_MSE={metrics['q_loss']:.5f} lr={metrics['actor_lr']:.7f} "
+                f"epsilon={metrics['epsilon']:.4f}"
+            )
         else:
             metrics, traces = update(rows, models, opts, hp)
             status = f"KL={metrics['kl']:.5f}"
@@ -304,6 +315,7 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
             actor=models[0].state_dict(),
             config=cfg,
             encoding="v1",
+            samples=state["samples"],
             by_level=state.get("by_level", {}),
         ),
     )

@@ -23,7 +23,9 @@ def load_actor(path, backend="cpu"):
     data = torch.load(path, map_location="cpu", weights_only=False)
     cfg = data["config"]
     actor = (
-        MonteCarloQ(cfg) if cfg.get("algorithm") == "dmc" else CardActor(cfg["actor"])
+        MonteCarloQ(cfg, samples=data.get("samples", 0))
+        if cfg.get("algorithm") == "dmc"
+        else CardActor(cfg["actor"])
     )
     actor.load_state_dict(data["actor"] if "actor" in data else data["models"][0])
     actor.trained_levels = {

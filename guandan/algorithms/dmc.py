@@ -1,5 +1,6 @@
 """On-policy deep Monte Carlo control with complete seat trajectories."""
 
+import math
 import random
 
 import torch
@@ -7,6 +8,39 @@ import torch
 from guandan.algorithms.gae import group_seats
 from guandan.algorithms.ppo import actor_inputs
 from guandan.models.cards import CardActor
+
+
+def rates(hp, samples):
+    """Use completed decisions so round boundaries and recovery share one clock."""
+    lr, eps = hp["actor_lr"], hp["epsilon"]
+    if not math.isfinite(lr) or lr <= 0 or not 0 <= eps <= 1:
+        raise ValueError("DMC needs a positive learning rate and epsilon in [0, 1]")
+    if "linear_decay" not in hp:
+        return lr, eps
+    spec = hp["linear_decay"]
+    if not isinstance(spec, dict) or set(spec) != {
+        "start_samples",
+        "end_samples",
+        "final_lr",
+        "final_epsilon",
+    }:
+        raise ValueError("invalid DMC linear_decay settings")
+    start, end = spec["start_samples"], spec["end_samples"]
+    low_lr, low_eps = spec["final_lr"], spec["final_epsilon"]
+    if not (
+        type(start) is int
+        and type(end) is int
+        and 0 <= start < end
+        and 0 < low_lr <= lr
+        and 0 <= low_eps <= eps
+    ):
+        raise ValueError("invalid DMC decay interval or end rates")
+    if samples <= start:
+        return lr, eps
+    if samples >= end:
+        return low_lr, low_eps
+    t = (samples - start) / (end - start)
+    return lr + t * (low_lr - lr), eps + t * (low_eps - eps)
 
 
 def ranked_values(legal, scores, selected, limit=5):
@@ -21,11 +55,9 @@ def ranked_values(legal, scores, selected, limit=5):
 class MonteCarloQ(CardActor):
     """One shared action scorer. No centralized critic or bootstrapping."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, samples=0):
         super().__init__(cfg["actor"])
-        self.epsilon = cfg["training"]["epsilon"]
-        if not 0 <= self.epsilon <= 1:
-            raise ValueError("epsilon must be in [0, 1]")
+        _, self.epsilon = rates(cfg["training"], samples)
 
     def forward(self, rows, pad=0):
         scores, mask = super().forward(rows, pad)

@@ -33,6 +33,7 @@ def snapshot(cfg, path, actor, state, new):
                 actor=actor.state_dict(),
                 config=cfg,
                 encoding="v1",
+                samples=n,
                 by_level=state.get("by_level", {}),
             ),
         )
