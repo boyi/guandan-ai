@@ -1,6 +1,66 @@
 use super::{game::Game, rules::*};
 
 #[test]
+fn remaining_matches_unrestricted_leads() {
+    use crate::remaining::describe;
+    use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+    use std::collections::HashMap;
+
+    // Independent reference: exhaust physical lead actions, including all
+    // legal declarations. Fix one card per partition to skip permutations.
+    fn exhaustive(h: Hand, level: u8, cache: &mut HashMap<Hand, u8>) -> u8 {
+        if let Some(&n) = cache.get(&h) {
+            return n;
+        }
+        let Some(pivot) = h.iter().position(|&n| n != 0) else {
+            return 0;
+        };
+        let best = legal(&h, level, None)
+            .into_iter()
+            .filter(|a| a.cards.contains(&(pivot as u8)))
+            .map(|a| {
+                let mut left = h;
+                for c in a.cards {
+                    left[c as usize] -= 1;
+                }
+                1 + exhaustive(left, level, cache)
+            })
+            .min()
+            .unwrap();
+        cache.insert(h, best);
+        best
+    }
+
+    let mut rng = StdRng::seed_from_u64(33);
+    for level in 2..=14 {
+        let wild = (level - 2) * 4 + 2;
+        let mut deck: Vec<_> = (0..54).filter(|&i| i != wild).cycle().take(106).collect();
+        for i in 0..20 {
+            deck.shuffle(&mut rng);
+            let mut h = [0; 54];
+            for &c in &deck[..9] {
+                h[c as usize] += 1;
+            }
+            h[wild as usize] = i % 3;
+            let mut moves = vec![vec![]];
+            moves.extend(legal(&h, level, None).into_iter().map(|a| a.cards));
+            let mut cache = HashMap::new();
+            for (a, summary) in moves.iter().zip(describe(&h, level, &moves).unwrap()) {
+                let mut left = h;
+                for &c in a {
+                    left[c as usize] -= 1;
+                }
+                assert_eq!(
+                    summary[0],
+                    exhaustive(left, level, &mut cache),
+                    "level={level} hand={left:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn comparison() {
     let a = |kind, power, n| Action {
         kind,

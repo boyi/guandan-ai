@@ -11,9 +11,12 @@ from guandan.models.base import mlp
 from guandan.models.history import History
 
 ACTION = 54 + 11 + 13 + 3
-OBS = 108 + ACTION + 4 + 13 + 4 + 1
+LEVEL_OFFSET = 108 + ACTION + 4
+OBS = LEVEL_OFFSET + 13 + 4 + 1
 TOKEN = ACTION + 4 + 4
 GLOBAL = OBS + 216 + 4 + TOKEN
+REMAINING = 54 + 7 + 3
+SUMMARY_SCALE = np.asarray([15, 15, 2, 6, 10, 6, 10], dtype=np.float32)
 
 
 def one(index, length):
@@ -78,6 +81,34 @@ def decision(view, history):
     return row
 
 
+@lru_cache(maxsize=32768)
+def _summaries(hand, level, actions):
+    # Cache only discrete, model-independent facts across PPO epochs. Never
+    # cache embeddings, history, or information about other players' hands.
+    from guandan._engine import remaining
+
+    cards = [c for c, count in enumerate(hand) for _ in range(count)]
+    return b"".join(remaining(cards, level, [parse(key)[2] for key in actions]))
+
+
+def remaining_features(rows, actions, indices):
+    """One row per real candidate in the same order as the action encoder."""
+    hands = np.asarray([r["observation"][:54] for r in rows], dtype=np.uint8)
+    summaries = []
+    for row, hand in zip(rows, hands):
+        ranks = row["observation"][LEVEL_OFFSET : LEVEL_OFFSET + 13]
+        level = ranks.index(1.0) + 2
+        summaries.append(_summaries(hand.tobytes(), level, tuple(row["legal_actions"])))
+    features = np.empty((len(actions), REMAINING), dtype=np.float32)
+    features[:, :54] = hands[indices] - actions[:, :54]
+    stats = np.frombuffer(b"".join(summaries), dtype=np.uint8).reshape(-1, 7)
+    features[:, 54:61] = stats / SUMMARY_SCALE
+    features[:, 61] = features[:, :54].sum(axis=1) / 27
+    features[:, 62] = stats[:, 0] == 0  # empty after the move
+    features[:, 63] = stats[:, 0] == 1  # one lead would clear the rest
+    return features
+
+
 class CardActor(nn.Module):
     def __init__(self, cfg):
         super().__init__()
@@ -89,6 +120,12 @@ class CardActor(nn.Module):
             self.history = History(cfg, TOKEN)
             self.fusion = mlp([2 * d, d, d])
         self.score = mlp([2 * d, 128, 64, 1])
+        if cfg.get("remaining_hand"):
+            # A zero initial projection preserves both the original logits and
+            # the RNG position for the independently initialized critic.
+            self.remaining = nn.Parameter(torch.zeros(REMAINING, d))
+        else:
+            self.remaining = None
 
     def context(self, rows, device):
         local = self.local(
@@ -114,7 +151,11 @@ class CardActor(nn.Module):
             [encode(a) for r in rows for a in r["legal_actions"]], dtype=np.float32
         )
         e = self.action(torch.from_numpy(x).to(device))
-        indices = torch.from_numpy(np.repeat(np.arange(len(rows)), lengths)).to(device)
+        owners = np.repeat(np.arange(len(rows)), lengths)
+        if self.remaining is not None:
+            features = torch.from_numpy(remaining_features(rows, x, owners)).to(device)
+            e = e + features @ self.remaining
+        indices = torch.from_numpy(owners).to(device)
         scores = self.score(torch.cat((h[indices], e), -1)).flatten()
         width = max(lengths) + pad
         mask = (

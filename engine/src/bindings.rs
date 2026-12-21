@@ -126,6 +126,16 @@ fn actions(cards: Vec<u8>, level: u8, target: Option<(Vec<u8>, String)>) -> PyRe
 }
 
 #[pyfunction]
+fn remaining(cards: Vec<u8>, level: u8, plays: Vec<Vec<u8>>) -> PyResult<Vec<[u8; 7]>> {
+    if cards.len() > 27 {
+        return Err(PyValueError::new_err("too many cards"));
+    }
+    let hand = checked_hand(&cards, level)?;
+    crate::remaining::describe(&hand, level, &plays)
+        .ok_or_else(|| PyValueError::new_err("play exceeds hand"))
+}
+
+#[pyfunction]
 fn stress(py: Python<'_>, start: u64, count: u64, workers: usize) -> PyResult<String> {
     let pool = pool(workers)?;
     let t = Instant::now();
@@ -184,6 +194,7 @@ fn stress(py: Python<'_>, start: u64, count: u64, workers: usize) -> PyResult<St
 fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Batch>()?;
     m.add_function(wrap_pyfunction!(actions, m)?)?;
+    m.add_function(wrap_pyfunction!(remaining, m)?)?;
     m.add_function(wrap_pyfunction!(stress, m)?)?;
     Ok(())
 }

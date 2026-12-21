@@ -3,6 +3,10 @@ import numpy as np
 import torch
 
 
+def encoding(cfg):
+    return "v1-remaining" if cfg.get("actor", {}).get("remaining_hand") else "v1"
+
+
 def atomic(path, data):
     tmp = path.with_suffix(".tmp")
     torch.save(data, tmp)

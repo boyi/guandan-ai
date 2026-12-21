@@ -1,7 +1,7 @@
 import random
 
 
-from guandan.training.checkpoint import atomic
+from guandan.training.checkpoint import atomic, encoding
 
 
 def select(cfg, pool):
@@ -32,7 +32,7 @@ def snapshot(cfg, path, actor, state, new):
             dict(
                 actor=actor.state_dict(),
                 config=cfg,
-                encoding="v1",
+                encoding=encoding(cfg),
                 samples=n,
                 by_level=state.get("by_level", {}),
             ),

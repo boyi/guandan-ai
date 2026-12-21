@@ -19,7 +19,7 @@ from torch.utils.tensorboard import SummaryWriter
 
 from guandan.algorithms.gae import advantages, group_seats
 from guandan.algorithms.ppo import actor_rate, update
-from guandan.training.checkpoint import atomic, restore, rng_state
+from guandan.training.checkpoint import atomic, encoding, restore, rng_state
 from guandan.levels import parse_level
 
 
@@ -174,6 +174,7 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
                 dict(
                     actor=models[0].state_dict(),
                     config=state["config"],
+                    encoding=encoding(state["config"]),
                     samples=state["samples"],
                     by_level=state.get("by_level", {}),
                 ),
@@ -189,7 +190,10 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
     else:
         (path / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
         state["initial"] = task.evaluate(models)
-        atomic(path / "initial.pt", dict(actor=models[0].state_dict(), config=cfg))
+        atomic(
+            path / "initial.pt",
+            dict(actor=models[0].state_dict(), config=cfg, encoding=encoding(cfg)),
+        )
         # Match rollout randomness across critic ablations despite different parameter counts.
         if cfg["game"] != "take":
             torch.manual_seed(cfg["seed"])
@@ -208,7 +212,7 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         deps={p: version(p) for p in ["torch", "numpy", "PyYAML", "tensorboard"]},
         parameters=[sum(p.numel() for p in m.parameters()) for m in models],
         rules="take-v1" if cfg["game"] == "take" else "gd-single-A",
-        encoding="v1",
+        encoding=encoding(cfg),
         resumed_at=state["iteration"],
         target_samples=target_samples,
     )
@@ -320,7 +324,7 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         dict(
             actor=models[0].state_dict(),
             config=cfg,
-            encoding="v1",
+            encoding=encoding(cfg),
             samples=state["samples"],
             by_level=state.get("by_level", {}),
         ),
