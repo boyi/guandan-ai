@@ -1,3 +1,4 @@
+import math
 import random
 import time
 
@@ -5,6 +6,35 @@ import torch
 from torch.distributions import Categorical
 
 from .gae import group_seats
+
+
+def actor_rate(training, samples):
+    """Per-round actor rate, indexed by unique decisions before collection."""
+    initial = training["actor_lr"]
+    if "actor_lr_decay" not in training:
+        return initial
+    plan = training["actor_lr_decay"]
+    if not isinstance(plan, dict) or set(plan) != {
+        "start_samples",
+        "end_samples",
+        "final_lr",
+    }:
+        raise ValueError("invalid actor_lr_decay fields")
+    start, end, final = plan["start_samples"], plan["end_samples"], plan["final_lr"]
+    if not (
+        type(start) is int
+        and type(end) is int
+        and 0 <= start < end
+        and type(final) in (int, float)
+        and 0 < final <= initial
+        and math.isfinite(initial)
+    ):
+        raise ValueError("invalid actor_lr_decay interval or final rate")
+    if samples <= start:
+        return initial
+    if samples >= end:
+        return final
+    return initial + (final - initial) * ((samples - start) / (end - start))
 
 
 def actor_inputs(rows):

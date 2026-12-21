@@ -18,7 +18,7 @@ import yaml
 from torch.utils.tensorboard import SummaryWriter
 
 from guandan.algorithms.gae import advantages, group_seats
-from guandan.algorithms.ppo import update
+from guandan.algorithms.ppo import actor_rate, update
 from guandan.training.checkpoint import atomic, restore, rng_state
 from guandan.levels import parse_level
 
@@ -115,6 +115,10 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
         raise ValueError("cannot switch algorithms on resume")
     if "linear_decay" in cfg["training"] and algorithm != "dmc":
         raise ValueError("linear_decay is only supported for DMC")
+    if "actor_lr_decay" in cfg["training"]:
+        if algorithm != "ppo":
+            raise ValueError("actor_lr_decay is only supported for PPO")
+        actor_rate(cfg["training"], 0)
     if algorithm == "dmc":
         from guandan.algorithms import dmc
 
@@ -218,8 +222,10 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
     for _ in range(rounds or cfg["rounds"]):
         if algorithm == "dmc":
             lr, models[0].epsilon = dmc.rates(hp, state["samples"])
-            for group in opts[0].param_groups:
-                group["lr"] = lr
+        else:
+            lr = actor_rate(hp, state["samples"])
+        for group in opts[0].param_groups:
+            group["lr"] = lr
         tick = time.perf_counter
         t0 = tick()
         rows, replay, game = task.collect(
@@ -239,7 +245,7 @@ def train(cfg, path, resume=None, rounds=None, target_samples=None):
             )
         else:
             metrics, traces = update(rows, models, opts, hp)
-            status = f"KL={metrics['kl']:.5f}"
+            status = f"KL={metrics['kl']:.5f} lr={metrics['actor_lr']:.7f}"
         t3 = tick()
         state["iteration"] += 1
         state["samples"] += len(rows)
