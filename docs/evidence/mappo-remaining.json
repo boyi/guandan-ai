@@ -1,0 +1,955 @@
+{
+  "runs": [
+    {
+      "version": 1,
+      "experiment": "MAPPO-SCRATCH-001",
+      "git": "90e6e6ca9f04881051966be138fc68339a884a2a",
+      "samples": 2412530,
+      "seed": 42,
+      "encoding": "v1",
+      "parameters": [
+        966273,
+        431105
+      ],
+      "games": 27648,
+      "seconds": 3328.9019813750347,
+      "start_lr": 0.0003,
+      "end_lr": 0.0003,
+      "training": {
+        "rounds": 121,
+        "early_stops": 86,
+        "epochs": 2.4466924763629883
+      },
+      "last_30": {
+        "rounds": 30,
+        "early_stops": 29,
+        "epochs": 1.6641876184980628
+      },
+      "first_snapshot": {
+        "samples": 502331,
+        "a": "experiments/MAPPO-SCRATCH-001/v24.pt",
+        "b": "rule",
+        "games": 832,
+        "seed": 1005300000,
+        "win_rate": 0.5841346153846154,
+        "win_ci95": [
+          0.5516826923076923,
+          0.6153846153846154
+        ],
+        "ranks": {
+          "loss3": 58,
+          "win3": 130,
+          "win4": 62,
+          "win2": 294,
+          "loss4": 186,
+          "loss2": 102
+        },
+        "reward": 0.23878205128205127,
+        "wins": 486
+      },
+      "final": {
+        "samples": 2412530,
+        "a": "experiments/MAPPO-SCRATCH-001/actor.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1005100000,
+        "win_rate": 0.71875,
+        "win_ci95": [
+          0.6983173076923077,
+          0.7385817307692307
+        ],
+        "ranks": {
+          "win2": 799,
+          "loss4": 284,
+          "loss2": 101,
+          "win4": 131,
+          "win3": 266,
+          "loss3": 83
+        },
+        "reward": 0.4621394230769231,
+        "wins": 1196
+      },
+      "checks": {
+        "verified_samples": 1272,
+        "common_weights": 71,
+        "automatic_wins": 316,
+        "all_levels": true,
+        "illegal": 0,
+        "decisions": 2412530,
+        "start": "2026-12-20T22:44:54.340117",
+        "finished": "2026-12-20T23:42:21.571477",
+        "case_curve": [
+          {
+            "samples": 502331,
+            "round": 24,
+            "aaa22": 0.04723155498504639,
+            "king": 0.7864168882369995
+          },
+          {
+            "samples": 1013639,
+            "round": 52,
+            "aaa22": 0.01600276678800583,
+            "king": 0.27324607968330383
+          },
+          {
+            "samples": 1516457,
+            "round": 77,
+            "aaa22": 0.000251506658969447,
+            "king": 0.15455561876296997
+          },
+          {
+            "samples": 2009801,
+            "round": 101,
+            "aaa22": 0.0002767039695754647,
+            "king": 0.018918417394161224
+          },
+          {
+            "samples": 2412530,
+            "round": "final",
+            "aaa22": 0.0010134294861927629,
+            "king": 0.24249036610126495
+          }
+        ]
+      },
+      "fixed": {
+        "AAA22": {
+          "chosen": "2:15:0,1:",
+          "finish": 0.0010134294861927629,
+          "probabilities": {
+            "1:14:48:": 5.9807493159313996e-12,
+            "1:14:50:": 1.7441170035992215e-11,
+            "1:14:51:": 1.1573691657829066e-11,
+            "1:15:0:": 8.277321938976456e-09,
+            "1:15:1:": 7.6365942902612e-08,
+            "2:14:48,50:": 1.8137246149407815e-09,
+            "2:14:48,51:": 3.5747255849871706e-11,
+            "2:14:50,51:": 2.276801837342024e-11,
+            "2:15:0,1:": 0.9989864230155945,
+            "3:14:48,50,51:": 1.3398300524603002e-10,
+            "4:14:0,1,48,50,51:": 0.0010134294861927629
+          }
+        },
+        "last_joker": {
+          "chosen": "0:0::",
+          "finish": 0.24249036610126495,
+          "probabilities": {
+            "0:0::": 0.7575096487998962,
+            "1:17:53:": 0.24249036610126495
+          }
+        },
+        "common": {
+          "all": 1689,
+          "all_missed": 41,
+          "other": 696,
+          "other_missed": 11,
+          "first": 766,
+          "first_missed": 27,
+          "double": 227,
+          "double_missed": 3
+        }
+      }
+    },
+    {
+      "version": 2,
+      "experiment": "MAPPO-V2-001",
+      "git": "36822630284c88f1a9416b6131798367ba271166",
+      "samples": 2414064,
+      "seed": 42,
+      "encoding": "v1",
+      "parameters": [
+        966273,
+        431105
+      ],
+      "games": 28928,
+      "seconds": 4756.242996251909,
+      "start_lr": 0.0003,
+      "end_lr": 3e-05,
+      "training": {
+        "rounds": 120,
+        "early_stops": 50,
+        "epochs": 3.1816410004042974
+      },
+      "last_30": {
+        "rounds": 30,
+        "early_stops": 1,
+        "epochs": 3.992407733332446
+      },
+      "first_snapshot": {
+        "samples": 503418,
+        "a": "experiments/MAPPO-V2-001/v25.pt",
+        "b": "rule",
+        "games": 832,
+        "seed": 1005300000,
+        "win_rate": 0.6081730769230769,
+        "win_ci95": [
+          0.5769230769230769,
+          0.6382211538461539
+        ],
+        "ranks": {
+          "loss4": 197,
+          "win3": 132,
+          "win4": 65,
+          "win2": 309,
+          "loss2": 64,
+          "loss3": 65
+        },
+        "reward": 0.2952724358974359,
+        "wins": 506,
+        "comparison": {
+          "reference_samples": 502331,
+          "samples": 503418,
+          "reference": "experiments/MAPPO-SCRATCH-001/v24.pt",
+          "reference_rate": 0.5841346153846154,
+          "difference": 0.02403846153846154,
+          "difference_ci95": [
+            -0.019230769230769232,
+            0.06610576923076923
+          ],
+          "reward_difference": 0.056490384615384616
+        }
+      },
+      "final": {
+        "samples": 2414064,
+        "a": "experiments/MAPPO-V2-001/actor.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1005100000,
+        "win_rate": 0.7283653846153846,
+        "win_ci95": [
+          0.7085336538461539,
+          0.7481971153846154
+        ],
+        "ranks": {
+          "win4": 116,
+          "loss4": 274,
+          "win2": 803,
+          "win3": 293,
+          "loss3": 78,
+          "loss2": 100
+        },
+        "reward": 0.476963141025641,
+        "wins": 1212,
+        "comparison": {
+          "reference_samples": 2412530,
+          "samples": 2414064,
+          "reference": "experiments/MAPPO-SCRATCH-001/actor.pt",
+          "reference_rate": 0.71875,
+          "difference": 0.009615384615384616,
+          "difference_ci95": [
+            -0.016826923076923076,
+            0.036057692307692304
+          ],
+          "reward_difference": 0.014823717948717948
+        }
+      },
+      "duel": {
+        "a": "experiments/MAPPO-V2-001/actor.pt",
+        "b": "experiments/MAPPO-SCRATCH-001/actor.pt",
+        "games": 1664,
+        "seed": 1005200000,
+        "win_rate": 0.4921875,
+        "win_ci95": [
+          0.4699519230769231,
+          0.5132211538461539
+        ],
+        "ranks": {
+          "win3": 217,
+          "win4": 229,
+          "loss2": 370,
+          "win2": 373,
+          "loss3": 216,
+          "loss4": 259
+        },
+        "reward": -0.0038060897435897513,
+        "wins": 819
+      },
+      "audit": {
+        "games": 1664,
+        "seed": 1005200000,
+        "checked_models": true,
+        "teams": {
+          "V2": {
+            "turns": 76335,
+            "can_finish": 2230,
+            "missed": 87,
+            "missed_first": 30,
+            "wins": 819,
+            "doubles": 373,
+            "without_2H_can_finish": 2068,
+            "without_2H_missed": 81,
+            "missed_double": 6,
+            "with_2H_can_finish": 5,
+            "with_2H_missed": 0,
+            "suit_controls": 1,
+            "original_finish_prob": 1.0,
+            "swapped_finish_prob": 1.0
+          },
+          "V1": {
+            "turns": 76071,
+            "can_finish": 2185,
+            "missed": 79,
+            "without_2H_can_finish": 1998,
+            "without_2H_missed": 71,
+            "missed_first": 46,
+            "missed_double": 9,
+            "wins": 845,
+            "doubles": 370,
+            "with_2H_can_finish": 8,
+            "with_2H_missed": 0,
+            "suit_controls": 1,
+            "original_finish_prob": 1.0,
+            "swapped_finish_prob": 1.0
+          }
+        }
+      },
+      "checks": {
+        "verified_samples": 1290,
+        "common_weights": 71,
+        "automatic_wins": 313,
+        "all_levels": true,
+        "illegal": 0,
+        "decisions": 2414064,
+        "start": "2026-12-21T10:12:08.939129",
+        "finished": "2026-12-21T11:32:44.350415",
+        "case_curve": [
+          {
+            "samples": 503418,
+            "round": 25,
+            "aaa22": 0.8085823059082031,
+            "king": 0.053810831159353256
+          },
+          {
+            "samples": 1000682,
+            "round": 49,
+            "aaa22": 0.012936773709952831,
+            "king": 0.1720818728208542
+          },
+          {
+            "samples": 1517794,
+            "round": 75,
+            "aaa22": 0.0009281748207286,
+            "king": 0.015384369529783726
+          },
+          {
+            "samples": 2013175,
+            "round": 100,
+            "aaa22": 7.73077135818312e-06,
+            "king": 0.0040887510403990746
+          },
+          {
+            "samples": 2414064,
+            "round": "final",
+            "aaa22": 3.9108534110710025e-05,
+            "king": 0.0018151875119656324
+          }
+        ]
+      },
+      "fixed": {
+        "AAA22": {
+          "chosen": "2:15:0,1:",
+          "finish": 3.9108534110710025e-05,
+          "probabilities": {
+            "1:14:48:": 7.814508422867073e-18,
+            "1:14:50:": 7.970789930743402e-19,
+            "1:14:51:": 9.171099439156882e-20,
+            "1:15:0:": 1.4924263214144418e-11,
+            "1:15:1:": 5.491269331608928e-13,
+            "2:14:48,50:": 8.463502916383726e-17,
+            "2:14:48,51:": 6.705555352092757e-18,
+            "2:14:50,51:": 8.338420634620397e-18,
+            "2:15:0,1:": 0.9999608993530273,
+            "3:14:48,50,51:": 5.530398053812147e-18,
+            "4:14:0,1,48,50,51:": 3.9108534110710025e-05
+          }
+        },
+        "last_joker": {
+          "chosen": "0:0::",
+          "finish": 0.0018151875119656324,
+          "probabilities": {
+            "0:0::": 0.9981847405433655,
+            "1:17:53:": 0.0018151875119656324
+          }
+        },
+        "common": {
+          "all": 1689,
+          "all_missed": 48,
+          "other": 696,
+          "other_missed": 12,
+          "first": 766,
+          "first_missed": 35,
+          "double": 227,
+          "double_missed": 1
+        }
+      }
+    },
+    {
+      "version": 3,
+      "experiment": "MAPPO-V3-001",
+      "git": "2e30c7b5de08e4f4d10195b7626db4239fd38203",
+      "samples": 2400515,
+      "seed": 42,
+      "encoding": "v1-remaining",
+      "parameters": [
+        974465,
+        431105
+      ],
+      "games": 31104,
+      "seconds": 3340.9248542082205,
+      "start_lr": 0.0003,
+      "end_lr": 0.0003,
+      "training": {
+        "rounds": 128,
+        "early_stops": 96,
+        "epochs": 2.336185360224785
+      },
+      "last_30": {
+        "rounds": 30,
+        "early_stops": 30,
+        "epochs": 1.4608716491235954
+      },
+      "first_snapshot": {
+        "samples": 512374,
+        "a": "experiments/MAPPO-V3-001/v25.pt",
+        "b": "rule",
+        "games": 832,
+        "seed": 1005300000,
+        "win_rate": 0.71875,
+        "win_ci95": [
+          0.6887019230769231,
+          0.7487980769230769
+        ],
+        "ranks": {
+          "win3": 125,
+          "loss4": 139,
+          "win2": 424,
+          "loss2": 59,
+          "win4": 49,
+          "loss3": 36
+        },
+        "reward": 0.4739583333333333,
+        "wins": 598,
+        "comparison": {
+          "reference_samples": 502331,
+          "samples": 512374,
+          "reference": "experiments/MAPPO-SCRATCH-001/v24.pt",
+          "reference_rate": 0.5841346153846154,
+          "difference": 0.1346153846153846,
+          "difference_ci95": [
+            0.09375,
+            0.17671274038461496
+          ],
+          "reward_difference": 0.23517628205128208
+        }
+      },
+      "final": {
+        "samples": 2400515,
+        "a": "experiments/MAPPO-V3-001/actor.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1005100000,
+        "win_rate": 0.9350961538461539,
+        "win_ci95": [
+          0.9230769230769231,
+          0.9465144230769231
+        ],
+        "ranks": {
+          "win2": 1273,
+          "loss3": 15,
+          "win3": 200,
+          "win4": 83,
+          "loss4": 80,
+          "loss2": 13
+        },
+        "reward": 0.8319310897435896,
+        "wins": 1556,
+        "comparison": {
+          "reference_samples": 2412530,
+          "samples": 2400515,
+          "reference": "experiments/MAPPO-SCRATCH-001/actor.pt",
+          "reference_rate": 0.71875,
+          "difference": 0.21634615384615385,
+          "difference_ci95": [
+            0.19411057692307693,
+            0.23858173076923078
+          ],
+          "reward_difference": 0.36979166666666663
+        }
+      },
+      "duel": {
+        "a": "experiments/MAPPO-V3-001/actor.pt",
+        "b": "experiments/MAPPO-SCRATCH-001/actor.pt",
+        "games": 1664,
+        "seed": 1005200000,
+        "win_rate": 0.7848557692307693,
+        "win_ci95": [
+          0.7668269230769231,
+          0.8046875
+        ],
+        "ranks": {
+          "win3": 272,
+          "win2": 824,
+          "loss4": 188,
+          "win4": 210,
+          "loss2": 94,
+          "loss3": 76
+        },
+        "reward": 0.5216346153846154,
+        "wins": 1306
+      },
+      "audit": {
+        "games": 1664,
+        "seed": 1005200000,
+        "checked_models": true,
+        "teams": {
+          "V3": {
+            "turns": 67979,
+            "can_finish": 2860,
+            "missed": 6,
+            "missed_first": 2,
+            "wins": 1306,
+            "doubles": 824,
+            "missed_double": 2,
+            "without_2H_can_finish": 2638,
+            "without_2H_missed": 6,
+            "with_2H_can_finish": 2,
+            "with_2H_missed": 0
+          },
+          "V1": {
+            "turns": 71861,
+            "can_finish": 1298,
+            "missed": 78,
+            "without_2H_can_finish": 1203,
+            "without_2H_missed": 73,
+            "missed_first": 39,
+            "wins": 358,
+            "doubles": 94,
+            "missed_double": 4,
+            "with_2H_can_finish": 4,
+            "with_2H_missed": 0,
+            "suit_controls": 1,
+            "original_finish_prob": 1.0,
+            "swapped_finish_prob": 1.0
+          }
+        }
+      },
+      "checks": {
+        "verified_samples": 1368,
+        "common_weights": 71,
+        "automatic_wins": 387,
+        "all_levels": true,
+        "illegal": 0,
+        "decisions": 2400515,
+        "start": "2026-12-21T11:32:46.328019",
+        "finished": "2026-12-21T12:29:39.826021",
+        "case_curve": [
+          {
+            "samples": 512374,
+            "round": 25,
+            "aaa22": 0.9710953235626221,
+            "king": 0.9908359050750732
+          },
+          {
+            "samples": 1001296,
+            "round": 50,
+            "aaa22": 0.9997894167900085,
+            "king": 1.0
+          },
+          {
+            "samples": 1508054,
+            "round": 78,
+            "aaa22": 0.9995946288108826,
+            "king": 0.9999997615814209
+          },
+          {
+            "samples": 2010657,
+            "round": 106,
+            "aaa22": 0.9998365640640259,
+            "king": 0.9999997615814209
+          },
+          {
+            "samples": 2400515,
+            "round": "final",
+            "aaa22": 0.9999425411224365,
+            "king": 0.9999996423721313
+          }
+        ]
+      },
+      "fixed": {
+        "AAA22": {
+          "chosen": "4:14:0,1,48,50,51:",
+          "finish": 0.9999425411224365,
+          "probabilities": {
+            "1:14:48:": 1.0981648196666862e-20,
+            "1:14:50:": 1.8502606566649486e-21,
+            "1:14:51:": 2.852912409262364e-21,
+            "1:15:0:": 5.59559270738082e-18,
+            "1:15:1:": 2.1681492114508245e-19,
+            "2:14:48,50:": 2.1535970870115833e-22,
+            "2:14:48,51:": 2.2933143245280665e-22,
+            "2:14:50,51:": 1.1879326367446036e-22,
+            "2:15:0,1:": 5.746382521465421e-05,
+            "3:14:48,50,51:": 1.292391541007909e-11,
+            "4:14:0,1,48,50,51:": 0.9999425411224365
+          }
+        },
+        "last_joker": {
+          "chosen": "1:17:53:",
+          "finish": 0.9999996423721313,
+          "probabilities": {
+            "0:0::": 3.1780263043401646e-07,
+            "1:17:53:": 0.9999996423721313
+          }
+        },
+        "common": {
+          "all": 1689,
+          "all_missed": 0,
+          "other": 696,
+          "other_missed": 0,
+          "first": 766,
+          "first_missed": 0,
+          "double": 227,
+          "double_missed": 0
+        }
+      }
+    },
+    {
+      "version": 4,
+      "experiment": "MAPPO-V4-001",
+      "git": "2e30c7b5de08e4f4d10195b7626db4239fd38203",
+      "samples": 2409223,
+      "seed": 42,
+      "encoding": "v1-remaining",
+      "parameters": [
+        974465,
+        431105
+      ],
+      "games": 31616,
+      "seconds": 3508.3322540028894,
+      "start_lr": 0.0003,
+      "end_lr": 3e-05,
+      "training": {
+        "rounds": 130,
+        "early_stops": 61,
+        "epochs": 3.0374045906086735
+      },
+      "last_30": {
+        "rounds": 30,
+        "early_stops": 4,
+        "epochs": 3.7723937313276377
+      },
+      "first_snapshot": {
+        "samples": 503219,
+        "a": "experiments/MAPPO-V4-001/v25.pt",
+        "b": "rule",
+        "games": 832,
+        "seed": 1005300000,
+        "win_rate": 0.8100961538461539,
+        "win_ci95": [
+          0.7836538461538461,
+          0.8365384615384616
+        ],
+        "ranks": {
+          "win4": 61,
+          "win2": 457,
+          "loss2": 22,
+          "win3": 156,
+          "loss4": 112,
+          "loss3": 24
+        },
+        "reward": 0.6081730769230769,
+        "wins": 674,
+        "comparison": {
+          "reference_samples": 502331,
+          "samples": 503219,
+          "reference": "experiments/MAPPO-SCRATCH-001/v24.pt",
+          "reference_rate": 0.5841346153846154,
+          "difference": 0.22596153846153846,
+          "difference_ci95": [
+            0.1875,
+            0.26322115384615385
+          ],
+          "reward_difference": 0.3693910256410256
+        },
+        "vs_v3": {
+          "reference": "experiments/MAPPO-V3-001/v25.pt",
+          "reference_rate": 0.71875,
+          "difference": 0.09134615384615384,
+          "difference_ci95": [
+            0.054086538461538464,
+            0.12860576923076922
+          ],
+          "reward_difference": 0.13421474358974358
+        },
+        "vs_v2": {
+          "reference": "experiments/MAPPO-V2-001/v25.pt",
+          "reference_rate": 0.6081730769230769,
+          "difference": 0.20192307692307693,
+          "difference_ci95": [
+            0.16346153846153846,
+            0.2403846153846154
+          ],
+          "reward_difference": 0.312900641025641
+        }
+      },
+      "final": {
+        "samples": 2409223,
+        "a": "experiments/MAPPO-V4-001/actor.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1005100000,
+        "win_rate": 0.9200721153846154,
+        "win_ci95": [
+          0.9068509615384616,
+          0.9320913461538461
+        ],
+        "ranks": {
+          "win2": 1202,
+          "loss4": 94,
+          "win3": 223,
+          "win4": 106,
+          "loss3": 13,
+          "loss2": 26
+        },
+        "reward": 0.7932692307692307,
+        "wins": 1531,
+        "comparison": {
+          "reference_samples": 2412530,
+          "samples": 2409223,
+          "reference": "experiments/MAPPO-SCRATCH-001/actor.pt",
+          "reference_rate": 0.71875,
+          "difference": 0.2013221153846154,
+          "difference_ci95": [
+            0.17908653846153846,
+            0.22415865384615385
+          ],
+          "reward_difference": 0.3311298076923077
+        },
+        "vs_v3": {
+          "reference": "experiments/MAPPO-V3-001/actor.pt",
+          "reference_rate": 0.9350961538461539,
+          "difference": -0.015024038461538462,
+          "difference_ci95": [
+            -0.03125,
+            0.0006009615384615385
+          ],
+          "reward_difference": -0.03866185897435897
+        },
+        "vs_v2": {
+          "reference": "experiments/MAPPO-V2-001/actor.pt",
+          "reference_rate": 0.7283653846153846,
+          "difference": 0.19170673076923078,
+          "difference_ci95": [
+            0.16887019230769232,
+            0.21394230769230768
+          ],
+          "reward_difference": 0.3163060897435897
+        }
+      },
+      "duel": {
+        "a": "experiments/MAPPO-V4-001/actor.pt",
+        "b": "experiments/MAPPO-SCRATCH-001/actor.pt",
+        "games": 1664,
+        "seed": 1005200000,
+        "win_rate": 0.7722355769230769,
+        "win_ci95": [
+          0.7524038461538461,
+          0.7908653846153846
+        ],
+        "ranks": {
+          "win2": 741,
+          "loss2": 126,
+          "loss4": 176,
+          "win3": 259,
+          "win4": 285,
+          "loss3": 77
+        },
+        "reward": 0.4643429487179487,
+        "wins": 1285
+      },
+      "audit": {
+        "games": 1664,
+        "seed": 1005200000,
+        "checked_models": true,
+        "teams": {
+          "V4": {
+            "turns": 67703,
+            "can_finish": 2723,
+            "missed": 9,
+            "missed_first": 5,
+            "missed_double": 3,
+            "wins": 1285,
+            "doubles": 741,
+            "without_2H_can_finish": 2515,
+            "without_2H_missed": 9,
+            "with_2H_can_finish": 6,
+            "with_2H_missed": 0,
+            "suit_controls": 1,
+            "original_finish_prob": 1.0,
+            "swapped_finish_prob": 1.0
+          },
+          "V1": {
+            "turns": 71864,
+            "can_finish": 1467,
+            "missed": 56,
+            "missed_first": 15,
+            "missed_double": 4,
+            "wins": 379,
+            "doubles": 126,
+            "without_2H_can_finish": 1336,
+            "without_2H_missed": 52,
+            "with_2H_can_finish": 7,
+            "with_2H_missed": 0,
+            "suit_controls": 1,
+            "original_finish_prob": 1.0,
+            "swapped_finish_prob": 1.0
+          }
+        }
+      },
+      "checks": {
+        "verified_samples": 1362,
+        "common_weights": 71,
+        "automatic_wins": 387,
+        "all_levels": true,
+        "illegal": 0,
+        "decisions": 2409223,
+        "start": "2026-12-21T12:29:41.504553",
+        "finished": "2026-12-21T13:29:22.811475",
+        "case_curve": [
+          {
+            "samples": 503219,
+            "round": 25,
+            "aaa22": 0.9671242237091064,
+            "king": 0.9947815537452698
+          },
+          {
+            "samples": 1009607,
+            "round": 52,
+            "aaa22": 0.9998729228973389,
+            "king": 0.9999403953552246
+          },
+          {
+            "samples": 1513842,
+            "round": 80,
+            "aaa22": 0.9998334646224976,
+            "king": 0.9997313618659973
+          },
+          {
+            "samples": 2017803,
+            "round": 108,
+            "aaa22": 0.9999988079071045,
+            "king": 0.999990701675415
+          },
+          {
+            "samples": 2409223,
+            "round": "final",
+            "aaa22": 0.9999974966049194,
+            "king": 0.9999645948410034
+          }
+        ]
+      },
+      "fixed": {
+        "AAA22": {
+          "chosen": "4:14:0,1,48,50,51:",
+          "finish": 0.9999974966049194,
+          "probabilities": {
+            "1:14:48:": 1.5416573578304215e-24,
+            "1:14:50:": 3.294797625424569e-25,
+            "1:14:51:": 4.6699157349108563e-26,
+            "1:15:0:": 6.490552647960459e-22,
+            "1:15:1:": 8.023166634535476e-24,
+            "2:14:48,50:": 1.2479703446363603e-27,
+            "2:14:48,51:": 1.3657420199971092e-27,
+            "2:14:50,51:": 1.572560934488648e-25,
+            "2:15:0,1:": 2.5100998755078763e-06,
+            "3:14:48,50,51:": 6.658116775573413e-16,
+            "4:14:0,1,48,50,51:": 0.9999974966049194
+          }
+        },
+        "last_joker": {
+          "chosen": "1:17:53:",
+          "finish": 0.9999645948410034,
+          "probabilities": {
+            "0:0::": 3.5412973375059664e-05,
+            "1:17:53:": 0.9999645948410034
+          }
+        },
+        "common": {
+          "all": 1689,
+          "all_missed": 1,
+          "other": 696,
+          "other_missed": 1,
+          "first": 766,
+          "first_missed": 0,
+          "double": 227,
+          "double_missed": 0
+        }
+      }
+    }
+  ],
+  "additional_duel": {
+    "a": "experiments/MAPPO-V4-001/actor.pt",
+    "b": "experiments/MAPPO-V3-001/actor.pt",
+    "games": 1664,
+    "seed": 1005400000,
+    "win_rate": 0.45913461538461536,
+    "win_ci95": [
+      0.43810096153846156,
+      0.4801682692307692
+    ],
+    "ranks": {
+      "loss2": 387,
+      "loss4": 266,
+      "win2": 301,
+      "loss3": 247,
+      "win4": 291,
+      "win3": 172
+    },
+    "reward": -0.0767227564102564,
+    "wins": 764,
+    "audit": {
+      "games": 1664,
+      "seed": 1005400000,
+      "checked_models": true,
+      "teams": {
+        "V4": {
+          "turns": 67305,
+          "can_finish": 2025,
+          "missed": 9,
+          "without_2H_can_finish": 1866,
+          "without_2H_missed": 7,
+          "missed_first": 6,
+          "missed_double": 1,
+          "wins": 764,
+          "doubles": 301,
+          "with_2H_can_finish": 5,
+          "with_2H_missed": 0,
+          "suit_controls": 1,
+          "original_finish_prob": 1.0,
+          "swapped_finish_prob": 1.0
+        },
+        "V3": {
+          "turns": 67065,
+          "can_finish": 2300,
+          "missed": 12,
+          "missed_first": 6,
+          "missed_double": 2,
+          "wins": 900,
+          "doubles": 387,
+          "without_2H_can_finish": 2123,
+          "without_2H_missed": 10,
+          "with_2H_can_finish": 1,
+          "with_2H_missed": 0,
+          "suit_controls": 1,
+          "original_finish_prob": 1.0,
+          "swapped_finish_prob": 1.0
+        }
+      }
+    }
+  },
+  "total_audited_turns": 566183,
+  "diagnostic_sources": {
+    "AAA22": "SCALE-001 game 10881 turn 45",
+    "last_joker": "DECAY-MAPPO-001 game 55 turn 71",
+    "common": "CHECK-ALL-001 MAPPO seats, levels 3-A, all finish opportunities"
+  }
+}
