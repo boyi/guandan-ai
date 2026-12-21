@@ -125,6 +125,37 @@ python -m scripts.compare_finishes experiments/CHECK-ALL-001 --team MAPPO --acto
 
 46 项 Python 测试通过。本机 8766 服务已重启，13 个级牌各抽两次有多种合法选项的决策，完整历史的 26 次出牌与 DUEL-SCRATCH-001 回放一致，仅当前局面的 26 次建议都合法。在 Chrome 验证了打 2、Q、A 的版本显示和旧请求兼容。
 
+## DMC 递减学习率和探索率 · 2026-12-21
+
+保留 DMC-SCRATCH-001 作为固定版。DMC-DECAY-001 用同一种子 42 从零训练，除递减计划外配置相同。初始权重、第 27 轮和第 52 轮的权重分别逐项相等。前 52 轮的决策数和 DMC 指标也逐轮一致。第 53 轮开始降低学习率和探索率，第 113 轮起保持 0.00005 和 1%。递减版共训练 122 轮、28,800 局、2,418,523 次决策，采样与更新用时 509.77 秒，每轮覆盖 13 个级牌，无非法出牌。两版都在首次达到 240 万次决策的轮末结束。
+
+[终版同牌复测](http://127.0.0.1:8765/?id=DMC-DECAY-001&view=evaluation)使用预留的新牌，从种子 1004100000 开始，每个级牌 128 副，交换双方后共 3,328 局。对规则 AI，固定版 2,216 胜（66.59%），递减版 2,324 胜（69.83%）。按每副牌两版的胜率差配对重采样 5,000 次，平均提升 3.25 个百分点，95% 区间为 +1.20 至 +5.26 个百分点。平均团队得分从 +0.335 增至 +0.412。训练报告中的 416 局自动评估另用一批牌。
+
+以下[分阶段数据](evidence/dmc-decay.json)沿用种子 1003400000 的 1,664 局，供观察训练趋势。前两个检查点已确认权重完全相同，复用固定版结果。各阶段有重叠发牌，不能当作多次独立实验。
+
+|累计决策约数|固定版对规则 AI|递减版对规则 AI|胜率差（百分点）|
+|---|---:|---:|---:|
+|50 万|64.60%|64.60%|0.00|
+|100 万|68.39%|68.39%|0.00|
+|150 万|66.29%|67.49%|+1.20|
+|200 万|69.29%|72.90%|+3.61|
+|240 万|67.67%|71.94%|+4.27|
+
+[两版直接交手](http://127.0.0.1:8765/?id=DUEL-DECAY-001)另用 832 副牌，递减版 897 胜（53.91%，95% 区间 51.80%–56.19%），双上 369 比 218。已重放并复核 152,336 次出牌、轮次、名次和得分。[对 MAPPO-SCRATCH-001](http://127.0.0.1:8765/?id=DECAY-MAPPO-001)沿用 DUEL-SCRATCH-001 的 1,664 局发牌。固定版 678 胜（40.75%），递减版 768 胜（46.15%），配对提升 5.41 个百分点，95% 区间为 +2.40 至 +8.41 个百分点。所有对战均取最高分动作。区间只反映发牌波动。只跑了一个训练种子，且同时调整了两项参数，无法单独归因，或判断两种算法的收敛速度和上限。出牌助手仍使用 MAPPO-SCRATCH-001。
+
+两版直接交手时，能走完却未走完的决策分别是固定版 47 / 2,003 和递减版 173 / 2,622。为排除两边所遇局面不同的影响，另取 CHECK-ALL-001 中 MAPPO 座位打 3 到 A 的同一批 1,689 个走完机会复算。固定版放弃 31 次，递减版放弃 70 次。其中能直接拿头游的 766 次机会分别放弃 18 和 56 次，能直接双上的 227 次机会分别放弃 1 和 6 次。这些是决策次数，同一局可能出现多次。
+
+[第 10881 局第 45 手](http://127.0.0.1:8765/?id=SCALE-001&game=10881&turn=44&seat=A)打 2，A 座可领出三带对拿头游。递减版给对 2 的 Q 值为 0.634，给三带对 0.564，仍选对 2。Q 表示估计的团队终局得分。49 项 Python 测试通过，在本机 Chrome 验证了同牌对照、参数曲线和两组新对战回放。
+
+以下命令补充 README 的复现步骤，使用本机已有的历史实验和可信权重。
+
+```bash
+python -m guandan.duel --agent-a experiments/DMC-DECAY-001/actor.pt --agent-b experiments/MAPPO-SCRATCH-001/actor.pt --names 递减版 MAPPO --games 1664 --level all --seed 1003100000 --out experiments/DECAY-MAPPO-001
+python -m scripts.audit_duel experiments/DUEL-DECAY-001 --actors experiments/DMC-DECAY-001/actor.pt experiments/DMC-SCRATCH-001/actor.pt
+python -m scripts.compare_finishes experiments/CHECK-ALL-001 --team MAPPO --actors experiments/DMC-SCRATCH-001/actor.pt experiments/DMC-DECAY-001/actor.pt
+python -m guandan.compare --experiment experiments/SCALE-001 --game 10881 --history-end 44 --actors experiments/DMC-SCRATCH-001/actor.pt experiments/DMC-DECAY-001/actor.pt --q-values
+```
+
 ## 下一次会话
 
 1. **优先查贪心退步。** 在新的独立种子上按相同有效样本和墙钟预算复核 EXP-006 的主动过牌率、PASS 与最强非 PASS 分差、对手或队友领出差别。按概率采样和贪心分开报告。固定基线、奖励、信息边界，无需先改规则。当前 32 发牌组不足以证明棋力提升。

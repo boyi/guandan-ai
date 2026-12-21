@@ -1,0 +1,782 @@
+{
+  "git": "71f0b4f058f1a7cb22ddba4b78ff97eaffe70efb",
+  "seed": 42,
+  "algorithm": "dmc",
+  "level": "all",
+  "schedule": {
+    "start_samples": 1000000,
+    "end_samples": 2200000,
+    "final_lr": 5e-05,
+    "final_epsilon": 0.01
+  },
+  "first_changed_round": 53,
+  "first_floor_round": 113,
+  "identical_weight_rounds": [
+    0,
+    27,
+    52
+  ],
+  "reference": {
+    "samples": 2416715,
+    "rounds": 123,
+    "games": 28224,
+    "duration_s": 823.61,
+    "illegal": 0
+  },
+  "decay": {
+    "samples": 2418523,
+    "rounds": 122,
+    "games": 28800,
+    "duration_s": 509.77,
+    "illegal": 0
+  },
+  "held_out": {
+    "decay": {
+      "a": "experiments/DMC-DECAY-001/actor.pt",
+      "b": "rule",
+      "games": 3328,
+      "seed": 1004100000,
+      "win_rate": 0.6983173076923077,
+      "win_ci95": [
+        0.6820913461538461,
+        0.7139423076923077
+      ],
+      "reward": 0.41195913461538464,
+      "ranks": {
+        "loss4": 635,
+        "win2": 1347,
+        "loss3": 178,
+        "win3": 659,
+        "loss2": 191,
+        "win4": 318
+      },
+      "wins": 2324,
+      "wins_by_level": [
+        170,
+        164,
+        171,
+        181,
+        171,
+        179,
+        193,
+        181,
+        176,
+        184,
+        191,
+        174,
+        189
+      ]
+    },
+    "reference": {
+      "a": "experiments/DMC-SCRATCH-001/actor.pt",
+      "b": "rule",
+      "games": 3328,
+      "seed": 1004100000,
+      "win_rate": 0.6658653846153846,
+      "win_ci95": [
+        0.6514347956730769,
+        0.6811899038461539
+      ],
+      "reward": 0.3347355769230769,
+      "ranks": {
+        "win2": 1210,
+        "loss4": 594,
+        "win4": 397,
+        "loss3": 245,
+        "win3": 609,
+        "loss2": 273
+      },
+      "wins": 2216,
+      "wins_by_level": [
+        179,
+        159,
+        156,
+        176,
+        167,
+        176,
+        177,
+        176,
+        166,
+        170,
+        176,
+        166,
+        172
+      ]
+    },
+    "comparison": {
+      "reference_samples": 2416715,
+      "samples": 2418523,
+      "reference": "experiments/DMC-SCRATCH-001/actor.pt",
+      "reference_rate": 0.6658653846153846,
+      "difference": 0.03245192307692308,
+      "difference_ci95": [
+        0.01201923076923077,
+        0.052584134615384616
+      ],
+      "reward_difference": 0.0772235576923077
+    }
+  },
+  "curve": [
+    {
+      "decay": {
+        "a": "experiments/DMC-DECAY-001/v27.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6460336538461539,
+        "win_ci95": [
+          0.6243990384615384,
+          0.6682692307692307
+        ],
+        "reward": 0.31109775641025644,
+        "ranks": {
+          "win2": 589,
+          "win3": 295,
+          "loss2": 134,
+          "win4": 191,
+          "loss4": 317,
+          "loss3": 138
+        },
+        "wins": 1075,
+        "wins_by_level": [
+          76,
+          75,
+          72,
+          80,
+          88,
+          92,
+          85,
+          84,
+          77,
+          83,
+          87,
+          88,
+          88
+        ]
+      },
+      "reference": {
+        "a": "experiments/DMC-SCRATCH-001/v27.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6460336538461539,
+        "win_ci95": [
+          0.6243990384615384,
+          0.6682692307692307
+        ],
+        "reward": 0.31109775641025644,
+        "ranks": {
+          "win2": 589,
+          "win3": 295,
+          "loss2": 134,
+          "win4": 191,
+          "loss4": 317,
+          "loss3": 138
+        },
+        "wins": 1075,
+        "wins_by_level": [
+          76,
+          75,
+          72,
+          80,
+          88,
+          92,
+          85,
+          84,
+          77,
+          83,
+          87,
+          88,
+          88
+        ]
+      },
+      "comparison": {
+        "reference_samples": 500560,
+        "samples": 500560,
+        "reference": "experiments/DMC-SCRATCH-001/v27.pt",
+        "reference_rate": 0.6460336538461539,
+        "difference": 0.0,
+        "difference_ci95": [
+          0.0,
+          0.0
+        ],
+        "reward_difference": 0.0
+      }
+    },
+    {
+      "decay": {
+        "a": "experiments/DMC-DECAY-001/v52.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6838942307692307,
+        "win_ci95": [
+          0.6634615384615384,
+          0.7043269230769231
+        ],
+        "reward": 0.36117788461538464,
+        "ranks": {
+          "win3": 337,
+          "loss4": 292,
+          "loss2": 124,
+          "win4": 195,
+          "win2": 606,
+          "loss3": 110
+        },
+        "wins": 1138,
+        "wins_by_level": [
+          80,
+          90,
+          87,
+          79,
+          90,
+          87,
+          97,
+          91,
+          89,
+          92,
+          84,
+          76,
+          96
+        ]
+      },
+      "reference": {
+        "a": "experiments/DMC-SCRATCH-001/v52.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6838942307692307,
+        "win_ci95": [
+          0.6634615384615384,
+          0.7043269230769231
+        ],
+        "reward": 0.36117788461538464,
+        "ranks": {
+          "win3": 337,
+          "loss4": 292,
+          "loss2": 124,
+          "win4": 195,
+          "win2": 606,
+          "loss3": 110
+        },
+        "wins": 1138,
+        "wins_by_level": [
+          80,
+          90,
+          87,
+          79,
+          90,
+          87,
+          97,
+          91,
+          89,
+          92,
+          84,
+          76,
+          96
+        ]
+      },
+      "comparison": {
+        "reference_samples": 1002500,
+        "samples": 1002500,
+        "reference": "experiments/DMC-SCRATCH-001/v52.pt",
+        "reference_rate": 0.6838942307692307,
+        "difference": 0.0,
+        "difference_ci95": [
+          0.0,
+          0.0
+        ],
+        "reward_difference": 0.0
+      }
+    },
+    {
+      "decay": {
+        "a": "experiments/DMC-DECAY-001/v77.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6748798076923077,
+        "win_ci95": [
+          0.6526442307692307,
+          0.6965144230769231
+        ],
+        "reward": 0.3447516025641026,
+        "ranks": {
+          "loss4": 300,
+          "win3": 331,
+          "win2": 587,
+          "win4": 205,
+          "loss2": 125,
+          "loss3": 116
+        },
+        "wins": 1123,
+        "wins_by_level": [
+          83,
+          83,
+          84,
+          86,
+          85,
+          82,
+          84,
+          82,
+          91,
+          97,
+          94,
+          85,
+          87
+        ]
+      },
+      "reference": {
+        "a": "experiments/DMC-SCRATCH-001/v77.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6628605769230769,
+        "win_ci95": [
+          0.6424278846153846,
+          0.6838942307692307
+        ],
+        "reward": 0.34575320512820507,
+        "ranks": {
+          "loss3": 127,
+          "win4": 173,
+          "loss2": 126,
+          "win2": 633,
+          "win3": 297,
+          "loss4": 308
+        },
+        "wins": 1103,
+        "wins_by_level": [
+          81,
+          78,
+          81,
+          85,
+          83,
+          81,
+          89,
+          85,
+          82,
+          88,
+          86,
+          86,
+          98
+        ]
+      },
+      "comparison": {
+        "reference_samples": 1502221,
+        "samples": 1510770,
+        "reference": "experiments/DMC-SCRATCH-001/v77.pt",
+        "reference_rate": 0.6628605769230769,
+        "difference": 0.01201923076923077,
+        "difference_ci95": [
+          -0.01622596153846154,
+          0.04026442307692308
+        ],
+        "reward_difference": -0.001001602564102569
+      }
+    },
+    {
+      "decay": {
+        "a": "experiments/DMC-DECAY-001/v102.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.7289663461538461,
+        "win_ci95": [
+          0.7085336538461539,
+          0.7493990384615384
+        ],
+        "reward": 0.4415064102564103,
+        "ranks": {
+          "win3": 353,
+          "win2": 684,
+          "win4": 176,
+          "loss3": 95,
+          "loss4": 264,
+          "loss2": 92
+        },
+        "wins": 1213,
+        "wins_by_level": [
+          92,
+          90,
+          98,
+          90,
+          90,
+          93,
+          89,
+          93,
+          94,
+          93,
+          95,
+          95,
+          101
+        ]
+      },
+      "reference": {
+        "a": "experiments/DMC-SCRATCH-001/v102.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6929086538461539,
+        "win_ci95": [
+          0.6706580528846153,
+          0.7133563701923076
+        ],
+        "reward": 0.35797275641025644,
+        "ranks": {
+          "loss3": 115,
+          "win3": 356,
+          "win4": 219,
+          "win2": 578,
+          "loss4": 270,
+          "loss2": 126
+        },
+        "wins": 1153,
+        "wins_by_level": [
+          85,
+          81,
+          87,
+          83,
+          84,
+          91,
+          89,
+          86,
+          84,
+          98,
+          95,
+          93,
+          97
+        ]
+      },
+      "comparison": {
+        "reference_samples": 2003284,
+        "samples": 2017858,
+        "reference": "experiments/DMC-SCRATCH-001/v102.pt",
+        "reference_rate": 0.6929086538461539,
+        "difference": 0.036057692307692304,
+        "difference_ci95": [
+          0.009014423076923076,
+          0.06370192307692307
+        ],
+        "reward_difference": 0.08353365384615384
+      }
+    },
+    {
+      "decay": {
+        "a": "experiments/DMC-DECAY-001/actor.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.7193509615384616,
+        "win_ci95": [
+          0.6977163461538461,
+          0.7403846153846154
+        ],
+        "reward": 0.4443108974358974,
+        "ranks": {
+          "win2": 712,
+          "loss3": 80,
+          "loss2": 96,
+          "win4": 149,
+          "win3": 336,
+          "loss4": 291
+        },
+        "wins": 1197,
+        "wins_by_level": [
+          89,
+          91,
+          87,
+          92,
+          95,
+          95,
+          86,
+          89,
+          90,
+          92,
+          100,
+          93,
+          98
+        ]
+      },
+      "reference": {
+        "a": "experiments/DMC-SCRATCH-001/actor.pt",
+        "b": "rule",
+        "games": 1664,
+        "seed": 1003400000,
+        "win_rate": 0.6766826923076923,
+        "win_ci95": [
+          0.65625,
+          0.6977313701923076
+        ],
+        "reward": 0.3477564102564103,
+        "ranks": {
+          "win2": 599,
+          "win3": 328,
+          "loss2": 132,
+          "loss4": 292,
+          "loss3": 114,
+          "win4": 199
+        },
+        "wins": 1126,
+        "wins_by_level": [
+          79,
+          89,
+          92,
+          92,
+          91,
+          80,
+          87,
+          89,
+          86,
+          78,
+          94,
+          85,
+          84
+        ]
+      },
+      "comparison": {
+        "reference_samples": 2416715,
+        "samples": 2418523,
+        "reference": "experiments/DMC-SCRATCH-001/actor.pt",
+        "reference_rate": 0.6766826923076923,
+        "difference": 0.04266826923076923,
+        "difference_ci95": [
+          0.013822115384615384,
+          0.06971153846153846
+        ],
+        "reward_difference": 0.09655448717948717
+      }
+    }
+  ],
+  "head_to_head": {
+    "a": "experiments/DMC-DECAY-001/actor.pt",
+    "b": "experiments/DMC-SCRATCH-001/actor.pt",
+    "games": 1664,
+    "seed": 1004200000,
+    "win_rate": 0.5390625,
+    "win_ci95": [
+      0.5180288461538461,
+      0.5618990384615384
+    ],
+    "reward": 0.10356570512820512,
+    "ranks": {
+      "win2": 369,
+      "loss3": 216,
+      "loss4": 333,
+      "loss2": 218,
+      "win3": 301,
+      "win4": 227
+    },
+    "wins": 897,
+    "wins_by_level": [
+      65,
+      71,
+      73,
+      67,
+      87,
+      60,
+      78,
+      69,
+      65,
+      66,
+      73,
+      64,
+      59
+    ]
+  },
+  "audit": {
+    "games": 1664,
+    "seed": 1004200000,
+    "checked_models": true,
+    "teams": {
+      "递减版": {
+        "turns": 76149,
+        "can_finish": 2622,
+        "missed": 173,
+        "missed_first": 83,
+        "missed_double": 23,
+        "wins": 897,
+        "doubles": 369,
+        "without_2H_can_finish": 2407,
+        "without_2H_missed": 148,
+        "with_2H_can_finish": 4,
+        "with_2H_missed": 0
+      },
+      "固定版": {
+        "turns": 76187,
+        "can_finish": 2003,
+        "missed": 47,
+        "missed_first": 36,
+        "wins": 767,
+        "doubles": 218,
+        "without_2H_can_finish": 1839,
+        "without_2H_missed": 42,
+        "missed_double": 1,
+        "with_2H_can_finish": 6,
+        "with_2H_missed": 0
+      }
+    }
+  },
+  "vs_mappo": {
+    "decay": {
+      "a": "experiments/DMC-DECAY-001/actor.pt",
+      "b": "experiments/MAPPO-SCRATCH-001/actor.pt",
+      "games": 1664,
+      "seed": 1003100000,
+      "win_rate": 0.46153846153846156,
+      "win_ci95": [
+        0.43930288461538464,
+        0.48257211538461536
+      ],
+      "reward": -0.0921474358974359,
+      "ranks": {
+        "win4": 295,
+        "loss2": 403,
+        "win3": 229,
+        "loss3": 243,
+        "loss4": 250,
+        "win2": 244
+      },
+      "wins": 768,
+      "wins_by_level": [
+        55,
+        61,
+        59,
+        62,
+        59,
+        63,
+        53,
+        56,
+        57,
+        64,
+        63,
+        51,
+        65
+      ]
+    },
+    "reference": {
+      "a": "experiments/DMC-SCRATCH-001/actor.pt",
+      "b": "experiments/MAPPO-SCRATCH-001/actor.pt",
+      "games": 1664,
+      "seed": 1003100000,
+      "win_rate": 0.4074519230769231,
+      "win_ci95": [
+        0.3864032451923077,
+        0.4296875
+      ],
+      "reward": -0.19891826923076922,
+      "ranks": {
+        "win2": 199,
+        "win3": 167,
+        "loss3": 272,
+        "loss2": 489,
+        "loss4": 225,
+        "win4": 312
+      },
+      "wins": 678,
+      "wins_by_level": [
+        56,
+        55,
+        59,
+        50,
+        53,
+        57,
+        54,
+        45,
+        52,
+        44,
+        55,
+        48,
+        50
+      ]
+    },
+    "comparison": {
+      "reference_samples": 2416715,
+      "samples": 2418523,
+      "reference": "experiments/DMC-SCRATCH-001/actor.pt",
+      "reference_rate": 0.4074519230769231,
+      "difference": 0.054086538461538464,
+      "difference_ci95": [
+        0.02403846153846154,
+        0.08413461538461539
+      ],
+      "reward_difference": 0.10677083333333333
+    }
+  },
+  "finish_diagnostic": {
+    "replay": "CHECK-ALL-001",
+    "seat_team": "MAPPO",
+    "levels": "3-A",
+    "policies": {
+      "experiments/DMC-SCRATCH-001/actor.pt": {
+        "all": {
+          "opportunities": 1689,
+          "finished": 1658
+        },
+        "other": {
+          "opportunities": 696,
+          "finished": 684
+        },
+        "first": {
+          "opportunities": 766,
+          "finished": 748
+        },
+        "double": {
+          "opportunities": 227,
+          "finished": 226
+        }
+      },
+      "experiments/DMC-DECAY-001/actor.pt": {
+        "all": {
+          "opportunities": 1689,
+          "finished": 1619
+        },
+        "other": {
+          "opportunities": 696,
+          "finished": 688
+        },
+        "first": {
+          "opportunities": 766,
+          "finished": 710
+        },
+        "double": {
+          "opportunities": 227,
+          "finished": 221
+        }
+      }
+    }
+  },
+  "case_10881_45": {
+    "experiment": "SCALE-001",
+    "seat": "A",
+    "level": 2,
+    "q_values": {
+      "experiments/DMC-SCRATCH-001/actor.pt": {
+        "1:14:48:": -0.0743994414806366,
+        "1:14:50:": -0.06237505003809929,
+        "1:14:51:": -0.025115661323070526,
+        "1:15:0:": 0.38810697197914124,
+        "1:15:1:": 0.3680836856365204,
+        "2:14:48,50:": -0.059113048017024994,
+        "2:14:48,51:": -0.021388085559010506,
+        "2:14:50,51:": -0.02244679443538189,
+        "2:15:0,1:": 0.5568571090698242,
+        "3:14:48,50,51:": -0.16729941964149475,
+        "4:14:0,1,48,50,51:": 0.45311734080314636
+      },
+      "experiments/DMC-DECAY-001/actor.pt": {
+        "1:14:48:": -0.09078001976013184,
+        "1:14:50:": -0.0990719348192215,
+        "1:14:51:": -0.06885622441768646,
+        "1:15:0:": 0.43963831663131714,
+        "1:15:1:": 0.3817313015460968,
+        "2:14:48,50:": -0.042425572872161865,
+        "2:14:48,51:": -0.028531992807984352,
+        "2:14:50,51:": -0.018403619527816772,
+        "2:15:0,1:": 0.6337507367134094,
+        "3:14:48,50,51:": -0.0448492169380188,
+        "4:14:0,1,48,50,51:": 0.5643752217292786
+      }
+    }
+  }
+}

@@ -117,6 +117,19 @@ python -m guandan.compare --experiment experiments/DUEL-NEW --game 1 --history-e
 
 训练在达到累计决策目标的轮末或轮数上限时结束，恢复训练时可重新指定目标。`duel` 采用贪心出牌，含每一局的真实回放与分组胜率区间。回放链接可指定局号、从 0 开始的动作下标和座位，例如[第二局 B 的第 1 次决策](http://127.0.0.1:8765/?id=DUEL-001&game=2&turn=1&seat=B)。`compare --q-values` 返回全部合法动作的 DMC 估值。省略该参数则返回训练时的采样概率。
 
+## DMC 递减参数对照
+
+打开[同牌对照](http://127.0.0.1:8765/?id=DMC-DECAY-001&view=evaluation)比较固定参数和递减参数的 DMC。两版各自对规则 AI 打同一批牌，胜率差按发牌组配对计算。切到“DMC 指标”可以查看每轮学习率和探索率。[直接交手回放](http://127.0.0.1:8765/?id=DUEL-DECAY-001)使用另一批牌。
+
+以下命令用于复现，训练和比赛均写入新目录。已有模型可以只运行中间两条评估命令。第一批为独立复测，第二批沿用之前查看学习曲线时的固定发牌，用于比较不同阶段。把两条评估的 JSON 行依次放入实验目录下的 `diagnostic.jsonl` 即可在看板中查看。
+
+```bash
+python -m guandan.train --config configs/dmc_decay.yaml --out experiments/DMC-DECAY-001 --target-samples 2400000
+python -m scripts.compare_dmc experiments/DMC-SCRATCH-001 experiments/DMC-DECAY-001 --games 3328 --seed 1004100000
+python -m scripts.compare_dmc experiments/DMC-SCRATCH-001 experiments/DMC-DECAY-001 --curve --games 1664 --seed 1003400000
+python -m guandan.duel --agent-a experiments/DMC-DECAY-001/actor.pt --agent-b experiments/DMC-SCRATCH-001/actor.pt --names 递减版 固定版 --games 1664 --level all --seed 1004200000 --out experiments/DUEL-DECAY-001
+```
+
 ## 评估与性能
 
 ```bash

@@ -99,9 +99,10 @@ function metrics(){
   if(!r)return empty()
   if(isDmc(data)){
     const pairs=[['Q 均方误差','q_loss'],['梯度范数','grad_norm'],['采样 Q 均值','mean_q'],['实际团队回报均值','mean_return']]
-    return `<div class="row">对齐轮次 <select id="round">${options(rows.map((v,i)=>[i,'第 '+v.iteration+' 轮']),round)}</select>探索概率 ${pct(r.dmc.epsilon)}</div>`+
+    const rates=[['学习率','actor_lr',7],['探索概率','epsilon',4]]
+    return `<div class="row">对齐轮次 <select id="round">${options(rows.map((v,i)=>[i,'第 '+v.iteration+' 轮']),round)}</select>学习率 ${fmt(r.dmc.actor_lr,7)}　探索概率 ${pct(r.dmc.epsilon,2)}</div>`+
       stats(pairs.map(([k,f])=>[k,fmt(r.dmc[f],5)]))+
-      `<div class="grid">${pairs.map(([k,f])=>chart(k,rows.slice(0,round+1).map(x=>x.dmc[f]),[],5)).join('')}</div>`+
+      `<div class="grid">${[...pairs,...rates].map(([k,f,digits=5])=>chart(k,rows.slice(0,round+1).map(x=>x.dmc[f]),[],digits)).join('')}</div>`+
       empty('每次出牌用本队终局得分训练。Q 表示预期团队得分，取值为 −1 到 +1。')
   }
   const pairs=[['近似 KL','kl'],['熵','entropy'],['超出区间比例','outside'],['实际平坦区比例','flat'],['策略损失','policy_loss'],['价值均方误差','critic_loss'],['Actor 梯度范数','actor_grad_norm'],['Critic 梯度范数','critic_grad_norm']]
@@ -366,12 +367,25 @@ function opening(other){
   const note=other?'':'同一副手牌，按概率变化幅度排序。'+(isDmc(data)?'DMC 概率含训练时的随机探索。':'')
   return panel(head,(note?empty(note):'')+table(['动作',other?'当前模型':'最终版',other?'对比模型':'起始版','概率差值'],keys.map(k=>[action(k),fmt(x[k],8),fmt(y[k],8),delta(x[k]-y[k])])))
 }
+function matchedResults(rows, label){
+  if(!rows.length)return ''
+  const points=v=>(v>0?'+':'')+fmt(100*v,2)
+  const cells=rows.map(r=>{
+    const c=r.comparison
+    return [label(c.reference),label(r.a),c.reference_samples.toLocaleString(),c.samples.toLocaleString(),
+      r.games,pct(c.reference_rate,2),pct(r.win_rate,2),points(c.difference),
+      c.difference_ci95.map(points).join(' 至 '),fmt(c.reward_difference,3)]
+  })
+  return panel('同牌对照 · 对规则 AI',table(['对照版','实验版','对照决策数','实验决策数','各自局数','对照胜率','实验胜率','胜率差（百分点）','差值 95% 区间','平均得分差'],cells)+
+    empty('实验版减去对照版。两队各自与规则 AI 在同一批牌上换边比赛。按整副牌配对重采样，区间只反映发牌波动。'))
+}
 function evaluation(){
   const ev=data.evaluation
   if(!ev)return empty()
   if(ev.final)return panel('逐状态动态规划',table(['余牌','最优','访问','初始 π','训练后 π','精确 Vπ','V*','Critic'],ev.final.map((r,i)=>[r.n,esc(r.best),ev.visits[i],ev.initial[i].policy.map(x=>pct(x)).join(' / '),r.policy.map(x=>pct(x)).join(' / '),fmt(r.exact),r.optimal,fmt(r.critic)])))
   const label=x=>esc(x.split('/').slice(-2).join('/'))
-  const detail = data.diagnostic.length ? panel('追加评估 · 可压牌时的选择',table(['模型 A','模型 B','级牌','选择','局数','胜率','95% 区间','平均收益','可压次数','主动过牌率'],data.diagnostic.map(r=>[label(r.a),label(r.b),r.level==='all'?'2 到 A':ranks[r.level]||'—',r.policy==='sample'?'采样':'贪心',r.games,pct(r.win_rate,2),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),r.can_beat[0],pct(r.optional_pass_rate[0],2)]))) : ''
+  const other=data.diagnostic.filter(r=>!r.comparison)
+  const detail=matchedResults(data.diagnostic.filter(r=>r.comparison),label)+(other.length ? panel('追加评估 · 可压牌时的选择',table(['模型 A','模型 B','级牌','选择','局数','胜率','95% 区间','平均收益','可压次数','主动过牌率'],other.map(r=>[label(r.a),label(r.b),r.level==='all'?'2 到 A':ranks[r.level]||'—',r.policy==='sample'?'采样':'贪心',r.games,pct(r.win_rate,2),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),r.can_beat[0],pct(r.optional_pass_rate[0],2)]))) : '')
   return detail+panel('固定发牌 · 交换双方',table(['模型 A','模型 B','局数','胜率','95% 区间','团队收益','胜 12 / 13 / 14','负 12 / 13 / 14'],ev.map(r=>[label(r.a),label(r.b),r.games,pct(r.win_rate),r.win_ci95?.map(x=>pct(x)).join(' – ')||'—',fmt(r.reward),...['win','loss'].map(k=>[2,3,4].map(i=>r.ranks[k+i]||0).join(' / '))])))+
     empty('固定发牌表使用贪心策略。按同一发牌的两次比赛成组重采样。小样本区间可能退化，不能据此推断真实胜率。')+levelResults(ev)+
     (data.probe?.other_levels&&Object.keys(data.probe.other_levels).length?opening():'')

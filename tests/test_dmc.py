@@ -17,6 +17,7 @@ from guandan.models.cards import decision
 from guandan.train import train
 from guandan.training.self_play import build, collect
 from scripts.audit_duel import audit, suit_controls
+from scripts.compare_dmc import paired_summary
 from scripts.compare_finishes import compare_finishes, positions
 
 
@@ -26,6 +27,73 @@ def config():
     cfg["training"]["rollout_samples"] = 1
     cfg["evaluation_games"] = 2
     return cfg
+
+
+def test_dmc_sample_schedule_and_fixed_config():
+    fixed = config()["training"]
+    assert dmc.rates(fixed, 2_400_000) == (0.0005, 0.1)
+    hp = yaml.safe_load(Path("configs/dmc_decay.yaml").read_text())["training"]
+    assert dmc.rates(hp, 0) == dmc.rates(hp, 1_000_000) == (0.0005, 0.1)
+    assert dmc.rates(hp, 1_600_000) == pytest.approx((0.000275, 0.055))
+    assert dmc.rates(hp, 2_200_000) == dmc.rates(hp, 2_500_000) == (0.00005, 0.01)
+    for changes in [
+        dict(start_samples=-1),
+        dict(end_samples=1_000_000),
+        dict(final_epsilon=0.2),
+        dict(final_lr=0),
+        dict(final_lr=0.1),
+        dict(final_epsilon=-0.1),
+    ]:
+        with pytest.raises(ValueError):
+            dmc.rates(dict(hp, linear_decay={**hp["linear_decay"], **changes}), 0)
+
+
+def test_dmc_decay_resume_and_export(tmp_path):
+    cfg = config()
+    cfg["environment"]["level"] = 2
+    cfg["self_play"]["checkpoint_interval_samples"] = 1
+    hp = cfg["training"]
+    hp["linear_decay"] = dict(
+        start_samples=0, end_samples=1000, final_lr=0.00005, final_epsilon=0.01
+    )
+    full = train(cfg, tmp_path / "full", rounds=2)
+    path = tmp_path / "split"
+    first = train(cfg, path, rounds=1)
+    lr, eps = dmc.rates(hp, first["samples"])
+    assert eps < hp["epsilon"] and lr < hp["actor_lr"]
+    for name in ("v1.pt", "checkpoint.pt", "actor.pt"):
+        assert load_actor(path / name).epsilon == pytest.approx(eps)
+    saved = torch.load(path / "checkpoint.pt", weights_only=False)
+    second = train(cfg, path, saved, rounds=1)
+    metrics = data(path)["metrics"]
+    assert metrics[0]["dmc"]["epsilon"] == hp["epsilon"]
+    assert metrics[1]["dmc"]["epsilon"] == pytest.approx(eps)
+    assert metrics[1]["dmc"]["actor_lr"] == pytest.approx(lr)
+    assert second["samples"] == full["samples"]
+    for key, weight in full["models"][0].items():
+        torch.testing.assert_close(weight, second["models"][0][key], atol=0, rtol=0)
+
+
+def test_paired_deal_difference():
+    ref = dict(
+        games=4,
+        seed=42,
+        level="all",
+        policy="greedy",
+        a="baseline",
+        b="rule",
+        paired_rewards=[[1, -1], [-1, -1]],
+    )
+    candidate = dict(ref, a="decay", paired_rewards=[[1, 1], [1, -1]])
+    summary = paired_summary(ref, candidate)
+    assert summary["reference_rate"] == 0.25
+    assert summary["difference"] == 0.5
+    # Both pairs improved by exactly one game. Resampling individual seats
+    # instead of intact pairs would create spurious variation here.
+    assert summary["difference_ci95"] == [0.5, 0.5]
+    assert summary["reward_difference"] == 1
+    with pytest.raises(ValueError, match="seed"):
+        paired_summary(ref, dict(candidate, seed=12))
 
 
 def test_team_targets_across_games():
