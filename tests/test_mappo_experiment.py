@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 import torch
+import yaml
 
 from guandan._engine import actions, remaining
 from guandan.algorithms.ppo import actor_rate
@@ -11,6 +12,7 @@ from guandan.evaluate import load_actor
 from guandan.models.cards import actor_row, decision, encode, remaining_features
 from guandan.train import train
 from guandan.training.self_play import build
+from scripts.compare_mappo import training_summary
 from scripts.mappo_experiment import configuration
 
 
@@ -25,6 +27,50 @@ def test_actor_rate():
     for key, value in (("start_samples", -1), ("end_samples", 0), ("final_lr", 0.1)):
         with pytest.raises(ValueError):
             actor_rate(dict(hp, actor_lr_decay={**plan, key: value}), 0)
+
+
+def test_training_summary_checks_effective_epochs_and_rate(tmp_path):
+    cfg = configuration(2, 500)
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(cfg))
+    (tmp_path / "metadata.json").write_text(
+        json.dumps(
+            dict(
+                finished=True,
+                samples=520,
+                target_samples=500,
+                seed=42,
+                encoding="v1",
+                git=None,
+                parameters=[12, 5],
+            )
+        )
+    )
+    rows = [
+        dict(
+            iteration=i + 1,
+            samples=n,
+            new=n - before,
+            rollout=dict(illegal=0, games=13, by_level={j: {} for j in range(2, 15)}),
+            performance=dict(total_s=1),
+            ppo=dict(
+                actor_lr=actor_rate(cfg["training"], before),
+                critic_lr=0.0003,
+                optimized=updated,
+                early_stop=stop,
+            ),
+        )
+        for i, (n, before, updated, stop) in enumerate(
+            [(200, 0, 800, None), (520, 200, 240, dict(kl=0.03))]
+        )
+    ]
+    log = tmp_path / "metrics.jsonl"
+    log.write_text("\n".join(map(json.dumps, rows)))
+    stats = training_summary(tmp_path, 2, 500)
+    assert stats["training"] == dict(rounds=2, early_stops=1, epochs=2.0)
+    rows[1]["ppo"]["actor_lr"] = 0.0003
+    log.write_text("\n".join(map(json.dumps, rows)))
+    with pytest.raises(ValueError, match="inconsistent"):
+        training_summary(tmp_path, 2, 500)
 
 
 @pytest.mark.parametrize("version", [2, 4])

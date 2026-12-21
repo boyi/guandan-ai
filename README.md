@@ -117,6 +117,19 @@ python -m guandan.compare --experiment experiments/DUEL-NEW --game 1 --history-e
 
 训练在达到累计决策目标的轮末或轮数上限时结束，恢复训练时可重新指定目标。`duel` 采用贪心出牌，含每一局的真实回放与分组胜率区间。回放链接可指定局号、从 0 开始的动作下标和座位，例如[第二局 B 的第 1 次决策](http://127.0.0.1:8765/?id=DUEL-001&game=2&turn=1&seat=B)。`compare --q-values` 返回全部合法动作的 DMC 估值。省略该参数则返回训练时的采样概率。
 
+## MAPPO 学习率和剩牌特征
+
+V1 为已有的 MAPPO-SCRATCH-001。V2 仅降低策略学习率，V3 仅增加出牌后的剩牌特征，V4 同时使用两项改动。每组从零开始，首个达到 240 万次决策的完整轮结束后自动评估。会使用本机 CPU，三组训练需数小时。训练前请按上面的步骤重新编译 Rust 扩展。以下命令需要新的输出目录。
+
+```bash
+python -u -m scripts.mappo_experiment --version 2 --out experiments/MAPPO-V2-001
+python -u -m scripts.mappo_experiment --version 3 --out experiments/MAPPO-V3-001
+python -u -m scripts.mappo_experiment --version 4 --out experiments/MAPPO-V4-001
+python -u -m scripts.compare_mappo --runs experiments/MAPPO-SCRATCH-001 experiments/MAPPO-V2-001 experiments/MAPPO-V3-001 experiments/MAPPO-V4-001 --out experiments/MAPPO-STUDY-001
+```
+
+如果本机尚无 V1，可先用同一入口运行 `--version 1 --out experiments/MAPPO-SCRATCH-001`。查看 [V2 更新指标](http://127.0.0.1:8765/?id=MAPPO-V2-001&view=metrics)、[V3 剩牌实验](http://127.0.0.1:8765/?id=MAPPO-V3-001) 和 [V4 组合实验](http://127.0.0.1:8765/?id=MAPPO-V4-001)。本地看板可刷新进度，PPO 指标中按轮查看策略和价值学习率、KL 触发的提前停止和有效 Epoch。评估结果为研究目录的 `summary.json`，同级目录 `MAPPO-STUDY-001-V2-V1` 等保存换边交手的回放。
+
 ## DMC 递减参数对照
 
 打开[同牌对照](http://127.0.0.1:8765/?id=DMC-DECAY-001&view=evaluation)比较固定参数和递减参数的 DMC。两版各自对规则 AI 打同一批牌，胜率差按发牌组配对计算。切到“DMC 指标”可以查看每轮学习率和探索率。[直接交手回放](http://127.0.0.1:8765/?id=DUEL-DECAY-001)使用另一批牌。

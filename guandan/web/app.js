@@ -88,8 +88,11 @@ function overview(){
   const m=data.metadata, all=data.metrics, last=all.at(-1), perf=last?.performance
   if(!last)return empty('等待第一轮完成')
   const cfg=data.config
+  const budget=Number(m.target_samples)
+  const progress=budget?panel('训练进度 · '+pct(Math.min(1,last.samples/budget)),`<progress max="${budget}" value="${Math.min(budget,last.samples)}" style="width:100%;accent-color:#12816a"></progress><p>目标 ${budget.toLocaleString()} 次决策，整轮结束时保存。达到目标后还需完成评估。</p>`):''
   return `<div class="line"><div class="row"><span class="tag">${m.finished?'已完成':'已记录进度'}</span><strong>${esc(cfg.actor.architecture)} · ${criticLabel(data)}</strong></div><small>最近保存 ${esc(m.last_save?.slice(0,19).replace('T',' '))}</small></div>`+
     stats([['累计有效决策',last.samples.toLocaleString()],['完成轮次',last.iteration],['决策 / 秒',fmt(perf.decisions_s,1)],['峰值内存 · MiB',fmt(perf.max_rss/1048576,1)]])+
+    progress+
     `<div class="grid">${chart('端到端吞吐 · 决策 / 秒',all.map(r=>r.performance.decisions_s),[],1)}${chart('采样队伍平均收益',all.map(r=>r.rollout.reward))}</div>`+
     panel('本轮采样与优化',table(['对局','决策','非法','采样 / s',isDmc(data)?'回报 / s':'GAE / s','更新 / s','设备','MPS / MiB'],[[last.rollout.games,last.new,last.rollout.illegal,fmt(perf.rollout_s),fmt(perf.returns_s??perf.gae_s),fmt(perf.update_s),esc(m.device),fmt(perf.mps_bytes/1048576,2)]]))+
     levelCoverage()+panel('运行环境',`<p>${esc(m.platform)} · Python ${esc(m.python)} · PyTorch ${esc(m.deps.torch)}</p><p>${esc(m.rules)} · 种子 ${m.seed} · 参数量 ${m.parameters.map(n=>n.toLocaleString()).join(' / ')}</p><p>采样统计按对局计算。固定对手结果见模型评估。</p><button class="primary" data-page="2">打开对局回放 →</button>`)
@@ -106,9 +109,16 @@ function metrics(){
       empty('每次出牌用本队终局得分训练。Q 表示预期团队得分，取值为 −1 到 +1。')
   }
   const pairs=[['近似 KL','kl'],['熵','entropy'],['超出区间比例','outside'],['实际平坦区比例','flat'],['策略损失','policy_loss'],['价值均方误差','critic_loss'],['Actor 梯度范数','actor_grad_norm'],['Critic 梯度范数','critic_grad_norm']]
+  const prefix=rows.slice(0,round+1), limit=data.config.training.ppo_epochs
+  const epochs=prefix.map(x=>x.ppo.optimized/x.new)
+  const stop=r.ppo.early_stop
   return `<div class="row"><label>对齐轮次</label><select id="round">${options(rows.map((v,i)=>[i,'第 '+v.iteration+' 轮']),round)}</select><small>下方曲线截至该轮 · 按有效更新样本加权</small></div>`+
     stats(pairs.slice(0,4).map(([k,f])=>[k,fmt(r.ppo[f],6)]))+
-    `<div class="grid">${pairs.map(([k,f])=>chart(k,rows.slice(0,round+1).map(x=>x.ppo[f]),[],6)).join('')}</div>`+
+    panel('策略更新',table(['剩牌特征','策略学习率','价值学习率','本轮有效 Epoch','本轮 KL 提前停止','累计提前停止轮数'],[[
+      data.config.actor.remaining_hand?'开启':'关闭',fmt(r.ppo.actor_lr,7),fmt(r.ppo.critic_lr,7),fmt(epochs.at(-1),2)+' / '+esc(limit),
+      stop?'第 '+esc(stop.batch)+' 批，KL '+fmt(stop.kl,5):'无',prefix.filter(x=>x.ppo.early_stop).length+' / '+prefix.length
+    ]])+empty('有效 Epoch 等于已更新样本数除以本轮采样数。KL 超限的批次没有更新参数。'))+
+    `<div class="grid">${chart('策略学习率',prefix.map(x=>x.ppo.actor_lr),[],7)}${chart('有效 Epoch',epochs,[],2)}${pairs.map(([k,f])=>chart(k,prefix.map(x=>x.ppo[f]),[],6)).join('')}</div>`+
     panel('本轮明细',table(['字段','数值'],Object.entries(r.ppo).map(([k,v])=>[esc(k),esc(JSON.stringify(v))])))
 }
 function scoreboard(){
@@ -450,6 +460,7 @@ async function start(){
   await load(runs.includes(initial)?initial:runs[0])
   const params=new URLSearchParams(location.search)
   if(params.get('view')==='evaluation'&&!params.has('turn'))await show(4)
+  if(params.get('view')==='metrics'&&!params.has('turn'))await show(1)
   const gameIndex=data.replay.findIndex(g=>g.game_id===Number(params.get('game')))
   if(gameIndex>=0)await chooseGame(gameIndex)
   const focus=Number(params.get('turn'))
